@@ -10,7 +10,8 @@ import net.neoforged.neoforge.client.settings.KeyModifier;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * Statscope's own keys (concept 5): "Abilities" (left Alt) and "Info" (left Ctrl), rebindable in the controls.
+ * Statscope's own keys (concept 5): "Abilities" (left Alt) and "Info" (left Ctrl), "Compare" (left Shift) and the
+ * comparison mode switch (unbound), rebindable in the controls.
  * {@link KeyMapping#isDown()} stays false inside container screens, so the bound key is read from GLFW directly.
  */
 public final class StatscopeKeys {
@@ -19,12 +20,20 @@ public final class StatscopeKeys {
         InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_ALT, CATEGORY);
     public static final KeyMapping INFO = new KeyMapping("key.statscope.info", KeyConflictContext.GUI,
         InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_CONTROL, CATEGORY);
+    /** Comparison with the equipped item (phase 4, concept 6), held while hovering. */
+    public static final KeyMapping COMPARE = new KeyMapping("key.statscope.compare", KeyConflictContext.GUI,
+        InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_SHIFT, CATEGORY);
+    /** Switches the comparison mode (off, compact, inline, side by side); not bound by default. */
+    public static final KeyMapping CYCLE_COMPARE = new KeyMapping("key.statscope.compare_mode", KeyConflictContext.UNIVERSAL,
+        InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), CATEGORY);
 
     private StatscopeKeys() {}
 
     static void register(RegisterKeyMappingsEvent e) {
         e.register(ABILITIES);
         e.register(INFO);
+        e.register(COMPARE);
+        e.register(CYCLE_COMPARE);
     }
 
     /** True while the bound key (and its modifier, if any) is held. Render thread only. */

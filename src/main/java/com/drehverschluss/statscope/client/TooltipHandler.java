@@ -2,6 +2,9 @@ package com.drehverschluss.statscope.client;
 
 import com.drehverschluss.statscope.Statscope;
 import com.drehverschluss.statscope.core.cache.TooltipCache;
+import com.drehverschluss.statscope.core.compare.CompareResult;
+import com.drehverschluss.statscope.core.compare.CompareView;
+import com.drehverschluss.statscope.core.compare.Comparison;
 import com.drehverschluss.statscope.core.data.CompatProvider;
 import com.drehverschluss.statscope.core.model.TooltipModel;
 import com.drehverschluss.statscope.core.style.StyleDef;
@@ -20,6 +23,7 @@ import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EquipmentSlotGroup;
@@ -29,6 +33,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.client.ClientTooltipFlag;
+import net.neoforged.neoforge.client.ClientHooks;
 import net.neoforged.neoforge.client.event.AddAttributeTooltipsEvent;
 import net.neoforged.neoforge.client.event.GatherSkippedAttributeTooltipsEvent;
 import net.neoforged.neoforge.client.event.RenderTooltipEvent;
@@ -57,10 +62,26 @@ public final class TooltipHandler {
      * Cached result: the model (for the dump) and the finished elements without index 0.
      *
      * @param layout shared layout of the drawn hybrid view, or null for the text view
+     * @param compare  the comparison shown in it (phase 4), or null
+     * @param partners the equipped items it was compared with, or null
      */
-    public record Built(TooltipModel model, List<Either<FormattedText, TooltipComponent>> elements, @Nullable HybridLayout layout) {}
+    public record Built(TooltipModel model, List<Either<FormattedText, TooltipComponent>> elements, @Nullable HybridLayout layout,
+                        @Nullable CompareView compare, @Nullable ComparePartners.Result partners) {}
 
     private static final TooltipCache<Built> CACHE = new TooltipCache<>(64, System::currentTimeMillis);
+    /** Models of equipped items for the comparison (phase 4). */
+    private static final TooltipCache<Built> PARTNERS = new TooltipCache<>(32, System::currentTimeMillis);
+    /** Set while an equipped item is built for a comparison: GatherComponents only builds and keeps it. */
+    @Nullable
+    private static ItemStack partnerBuilding;
+    @Nullable
+    private static Built partnerBuilt;
+    static long partnerNanos, partnerCount;
+    /** Hovered stack whose tooltip shows the comparison side by side, and its result (drawn by {@link SideBySide}). */
+    @Nullable
+    private static ItemStack sideStack;
+    @Nullable
+    private static Built sideBuilt;
     private static final Map<ItemStack, AttributeReader.Skips> PENDING = new IdentityHashMap<>();
     /** Tooltips whose drawn components failed: they keep the text view until the next reload. */
     private static final Set<TooltipCache.Key> FAILED = new HashSet<>();
@@ -86,6 +107,10 @@ public final class TooltipHandler {
 
     public static void invalidate() {
         CACHE.invalidate();
+        PARTNERS.invalidate();
+        sideStack = null;
+        sideBuilt = null;
+        CompareSupport.invalidate();
         FAILED.clear();
         EquipmentDetector.invalidate();
         lastBuilt = null;
@@ -152,6 +177,8 @@ public final class TooltipHandler {
             Minecraft mc = Minecraft.getInstance();
             Player player = mc.player;
             ItemStack stack = e.getItemStack();
+            boolean nested = partnerBuilding != null;
+            if (nested && stack != partnerBuilding) return; // another tooltip inside the partner build: leave it alone
             if (!StatscopeConfig.ENABLED.get() || player == null || stack.isEmpty() || list.size() < 2) return;
             EquipmentDetector.Equipment eq = EquipmentDetector.detect(stack);
             if (eq == null) return;
@@ -160,35 +187,57 @@ public final class TooltipHandler {
             boolean alt = StatscopeKeys.isDown(StatscopeKeys.ABILITIES), ctrl = StatscopeKeys.isDown(StatscopeKeys.INFO);
             boolean advanced = mc.options.advancedItemTooltips;
             StyleDef style = RulesLoader.style();
+            // comparison with the equipped item (phase 4): only while the compare key is held, never for the partner itself
+            CompareView.Mode mode = nested ? CompareView.Mode.OFF : StatscopeConfig.compareMode();
+            ComparePartners.Result partners = null;
+            if (mode != CompareView.Mode.OFF && StatscopeKeys.isDown(StatscopeKeys.COMPARE)) {
+                partners = ComparePartners.find(stack, eq, player);
+                if (partners.self()) partners = null;
+                CompareSupport.noteConflictsOnce();
+            }
+            int cmpState = partners == null ? 0 : 31 * (mode.ordinal() + 1) + partners.hash();
             TooltipCache.Key key = new TooltipCache.Key(ItemStack.hashItemAndComponents(stack), stack.getCount(), (alt ? 1 : 0) | (ctrl ? 2 : 0),
-                advanced, mc.options.languageCode, RulesLoader.styleId() + "@" + mc.getWindow().getGuiScale(), list.size(), takenOver, CACHE.generation());
+                advanced, mc.options.languageCode, RulesLoader.styleId() + "@" + mc.getWindow().getGuiScale(), list.size(), takenOver, CACHE.generation(),
+                cmpState);
             Built built = CACHE.get(key);
             if (built != null && built.layout() != null && built.layout().failed()) {
                 // a component failed to draw: this tooltip falls back to the text view (until the next reload)
                 if (FAILED.size() > 256) FAILED.clear();
                 FAILED.add(key);
-                built = textView(built.model(), style, alt, ctrl);
-                CACHE.put(key, built, built.model().playerDependent() ? PLAYER_TTL_MS : -1);
+                built = textView(built.model(), style, alt, ctrl, built.compare());
+                CACHE.put(key, built, built.model().playerDependent() || built.compare() != null ? PLAYER_TTL_MS : -1);
             }
             if (built == null) {
                 long t0 = System.nanoTime();
                 TooltipFlag flag = advanced ? TooltipFlag.Default.ADVANCED : TooltipFlag.Default.NORMAL;
                 TooltipModel model = TooltipBuilder.build(stack, eq, list, skips, player, flag, alt, ctrl, style);
+                CompareView cv = partners != null ? compareView(model, partners, mode, stack) : null;
                 built = null;
                 if (style.hybrid() && !StatscopeConfig.SHOW_SECTION_LABELS.get() && !FAILED.contains(key)) {
                     try {
                         HybridView.Options opt = new HybridView.Options(alt, ctrl, StatscopeConfig.KEY_HINT.get() ? keyHint(model, style) : null,
-                            headerWidth(stack, list.get(0), mc.font), mc.getWindow().getGuiScale());
+                            headerWidth(stack, list.get(0), mc.font), mc.getWindow().getGuiScale(), cv);
                         HybridView.Result r = HybridView.build(model, style, opt, new FontMeasure(mc.font));
-                        built = new Built(model, List.copyOf(r.elements()), r.layout());
+                        built = new Built(model, List.copyOf(r.elements()), r.layout(), cv, partners);
                     } catch (Throwable t) {
                         hybridFailed(t);
                     }
                 }
-                if (built == null) built = textView(model, style, alt, ctrl);
-                CACHE.put(key, built, model.playerDependent() ? PLAYER_TTL_MS : -1);
+                if (built == null) built = textView(model, style, alt, ctrl, cv);
+                CACHE.put(key, built, model.playerDependent() || cv != null ? PLAYER_TTL_MS : -1);
                 buildNanos += System.nanoTime() - t0;
                 buildCount++;
+            }
+            if (nested) {
+                partnerBuilt = built; // only built, never drawn
+                return;
+            }
+            if (built.compare() != null && built.compare().mode() == CompareView.Mode.SIDE_BY_SIDE && built.partners() != null) {
+                sideStack = stack;
+                sideBuilt = built;
+            } else if (stack == sideStack) {
+                sideStack = null;
+                sideBuilt = null;
             }
             lastBuilt = built;
             Either<FormattedText, TooltipComponent> head = list.get(0);
@@ -200,10 +249,110 @@ public final class TooltipHandler {
         }
     }
 
-    private static Built textView(TooltipModel model, StyleDef style, boolean alt, boolean ctrl) {
+    private static Built textView(TooltipModel model, StyleDef style, boolean alt, boolean ctrl, @Nullable CompareView cv) {
         TextView.Options opt = new TextView.Options(alt, ctrl, StatscopeConfig.SHOW_SECTION_LABELS.get(),
-            StatscopeConfig.KEY_HINT.get() ? keyHint(model, style) : null);
-        return new Built(model, List.copyOf(TextView.build(model, style, opt)), null);
+            StatscopeConfig.KEY_HINT.get() ? keyHint(model, style) : null, cv);
+        return new Built(model, List.copyOf(TextView.build(model, style, opt)), null, cv, null);
+    }
+
+    // ------------------------------------------------------------------------------------------------ comparison
+
+    /**
+     * The comparison of the hovered model with the main partner (and short notes for the other equipped rings). The
+     * partner runs through the same build as a tooltip ({@link #partnerModel}).
+     */
+    private static CompareView compareView(TooltipModel model, ComparePartners.Result partners, CompareView.Mode mode, ItemStack hovered) {
+        ComparePartners.Partner main = partners.main();
+        if (main == null) return CompareView.nothing(mode);
+        TooltipModel pm = partnerModel(main.stack());
+        if (pm == null) return CompareView.nothing(mode);
+        CompareResult r = Comparison.compare(model, pm, partners.replaces(), CompareSupport::polarity);
+        List<Component> notes = new ArrayList<>();
+        twoHandedNotes(hovered, main, notes);
+        for (int i = 1; i < partners.partners().size(); i++) {
+            ComparePartners.Partner o = partners.partners().get(i);
+            TooltipModel om = partnerModel(o.stack());
+            if (om == null) continue;
+            CompareResult or = Comparison.compare(model, om, false, CompareSupport::polarity);
+            notes.add(Component.translatable("statscope.compare.also", partnerName(o.stack()), or.better(), or.worse()));
+        }
+        return new CompareView(mode, r, partnerName(main.stack()), partners.replaces(), List.copyOf(notes));
+    }
+
+    /**
+     * Better Combat empties the off hand while a two-handed weapon is held (its {@code getItemBySlot} mixin): a note when the
+     * swap stops or frees the off hand item, or when the compared off hand item is blocked (HALT 1, 3.4).
+     */
+    private static void twoHandedNotes(ItemStack hovered, ComparePartners.Partner main, List<Component> notes) {
+        Player player = Minecraft.getInstance().player;
+        if (player == null) return;
+        ItemStack off = player.getInventory().offhand.get(0);
+        if (off.isEmpty()) return;
+        StyleDef.Compare c = RulesLoader.style().compare();
+        if ("mainhand".equals(main.slot())) {
+            boolean h = twoHanded(hovered), e = twoHanded(main.stack());
+            if (h && !e) notes.add(Component.translatable("statscope.compare.twohanded.blocks", partnerName(off)).withStyle(Style.EMPTY.withColor(c.worse())));
+            else if (!h && e) notes.add(Component.translatable("statscope.compare.twohanded.frees", partnerName(off)).withStyle(Style.EMPTY.withColor(c.better())));
+        } else if ("offhand".equals(main.slot()) && twoHanded(player.getInventory().getSelected())) {
+            notes.add(Component.translatable("statscope.compare.twohanded.blocked").withStyle(Style.EMPTY.withColor(c.worse())));
+        }
+    }
+
+    private static boolean twoHanded(ItemStack s) {
+        for (CompatProvider p : CompatManager.active()) {
+            CompatProvider.WeaponRange w = p.weaponRange(s);
+            if (w != null) return w.twoHanded();
+        }
+        return false;
+    }
+
+    /** The side-by-side result of the hovered stack drawn this frame, or null. */
+    @Nullable
+    static Built sideBySideFor(ItemStack stack) {
+        return stack == sideStack ? sideBuilt : null;
+    }
+
+    /** Name of an equipped item in its color, as the tooltip title shows it. */
+    static Component partnerName(ItemStack s) {
+        return Component.empty().append(s.getHoverName()).withStyle(s.getRarity().getStyleModifier());
+    }
+
+    /**
+     * Model of an equipped item: its tooltip lines and {@code GatherComponents} like a real tooltip (so every
+     * integration and line rule takes part), built but not drawn; kept in its own cache.
+     */
+    @Nullable
+    static TooltipModel partnerModel(ItemStack p) {
+        Built b = partnerBuilt(p);
+        return b == null ? null : b.model();
+    }
+
+    @Nullable
+    static Built partnerBuilt(ItemStack p) {
+        Minecraft mc = Minecraft.getInstance();
+        boolean alt = StatscopeKeys.isDown(StatscopeKeys.ABILITIES), ctrl = StatscopeKeys.isDown(StatscopeKeys.INFO);
+        TooltipCache.Key k = new TooltipCache.Key(ItemStack.hashItemAndComponents(p), p.getCount(), (alt ? 1 : 0) | (ctrl ? 2 : 0),
+            mc.options.advancedItemTooltips, mc.options.languageCode, RulesLoader.styleId() + "@" + mc.getWindow().getGuiScale(), 0, true,
+            PARTNERS.generation(), 1);
+        Built b = PARTNERS.get(k);
+        if (b != null) return b;
+        long t0 = System.nanoTime();
+        List<Component> lines = net.minecraft.client.gui.screens.Screen.getTooltipFromItem(mc, p);
+        partnerBuilding = p;
+        partnerBuilt = null;
+        try {
+            ClientHooks.gatherTooltipComponents(p, lines, p.getTooltipImage(), 0, mc.getWindow().getGuiScaledWidth(),
+                mc.getWindow().getGuiScaledHeight(), mc.font);
+        } finally {
+            partnerBuilding = null;
+        }
+        b = partnerBuilt;
+        partnerBuilt = null;
+        if (b == null) return null;
+        PARTNERS.put(k, b, PLAYER_TTL_MS);
+        partnerNanos += System.nanoTime() - t0;
+        partnerCount++;
+        return b;
     }
 
     /**
@@ -261,6 +410,11 @@ public final class TooltipHandler {
         if (model.hasContent(com.drehverschluss.statscope.core.model.Visibility.CTRL)) {
             parts.add(Component.translatable("statscope.hint.info", keyName(StatscopeKeys.INFO, style)));
         }
+        // comparison (phase 4): only where a partner rule exists and the mode is not off
+        if (StatscopeConfig.compareMode() != CompareView.Mode.OFF && RulesLoader.rules().compare().partner(model.template()) != null
+            && !StatscopeKeys.COMPARE.isUnbound()) {
+            parts.add(Component.translatable("statscope.hint.compare", keyName(StatscopeKeys.COMPARE, style)));
+        }
         if (parts.isEmpty()) return null;
         var c = Component.empty();
         for (int i = 0; i < parts.size(); i++) {
@@ -273,6 +427,8 @@ public final class TooltipHandler {
     private static Component keyName(net.minecraft.client.KeyMapping mapping, StyleDef style) {
         return style.hybrid() && style.footer().shortKeyNames() ? StatscopeKeys.shortName(mapping) : StatscopeKeys.name(mapping);
     }
+
+
 
     private static boolean failed;
 

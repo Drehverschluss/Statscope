@@ -101,5 +101,15 @@
       "broken": "#E04A3F"
     }
   },
+  "compare": {
+    "better": "#7BC96F",
+    "worse": "#E8706A",
+    "new": "#7BC96F",
+    "lost": "#E8706A",
+    "changed": "#BDB4C7",
+    "up": "▲",
+    "down": "▼",
+    "new_badge": true
+  },
   "apotheosis_rarity_word": "never"
 }

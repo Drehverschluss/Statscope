@@ -40,6 +40,24 @@ public final class CuriosCompat implements CompatProvider {
         }
     }
 
+    /**
+     * The curio slots the item fits and what is in them (Curios inventory; with Accessories and its compat layer the
+     * Curios API serves the Accessories slots, e.g. two ring slots).
+     */
+    @Override
+    public void equippedSlots(ItemStack hovered, Player player, SlotSink sink) {
+        Map<String, ISlotType> slots = CuriosApi.getItemStackSlots(hovered, player);
+        if (slots.isEmpty()) return;
+        CuriosApi.getCuriosInventory(player).ifPresent(inv -> {
+            for (String slot : slots.keySet()) {
+                inv.getStacksHandler(slot).ifPresent(h -> {
+                    Component name = Component.translatableWithFallback("curios.identifier." + slot, capitalize(slot));
+                    for (int i = 0; i < h.getSlots(); i++) sink.slot(slot, i, name, h.getStacks().getStackInSlot(i));
+                });
+            }
+        });
+    }
+
     private static String capitalize(String s) {
         return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1).replace('_', ' ');
     }

@@ -421,8 +421,10 @@ public final class AttributeReader {
             TextColor color0 = noEffect ? ctx.style().colors().dim() : ctx.style().colors().affix();
             Style color = Style.EMPTY.withColor(color0);
             Stat stat = stat(attr, nameKey, text, color0, signedValue(a, p.operation(), p.amount(), ctx), p.star());
+            String attrKey = attrKey(attr, p.operation(), nameKey);
             out.add(TooltipLine.data(iconLine(bullet, color, stat), SectionId.AFFIXES, "statscope", "data:affix_stat", Visibility.ALWAYS)
-                .withPayload(stat.payload));
+                .withPayload(stat.payload)
+                .withIdent(new TooltipLine.Ident("affix_stat:" + affixId(p.modifierId()) + "|" + attrKey, "stat:" + attrKey, stat.payload.text())));
             if (noEffect) {
                 out.add(TooltipLine.data(Component.literal("   ").append(Component.translatable("statscope.range.no_effect")).withStyle(color),
                     SectionId.AFFIXES, "statscope", "data:affix_stat_no_effect", Visibility.ALWAYS)
@@ -433,6 +435,19 @@ public final class AttributeReader {
                 out.add(TooltipLine.data(Component.literal("   ").append(d.info), SectionId.AFFIXES, "statscope", "data:affix_stat_info", Visibility.CTRL));
             }
         }
+    }
+
+    /** "minecraft:generic.attack_damage|add_value" (the attack range under its own key). */
+    private static String attrKey(Holder<Attribute> attr, Operation op, @Nullable String nameKey) {
+        String id = ATTACK_RANGE_KEY.equals(nameKey) ? "statscope:attack_range" : attr.unwrapKey().map(k -> k.location().toString()).orElse("?");
+        return id + "|" + op.getSerializedName();
+    }
+
+    /** Affix id from an affix modifier id ({@code <ns>:<affix path>_modifier_<slot group>_<salt>}, concept 3.3). */
+    static String affixId(ResourceLocation modifierId) {
+        String s = modifierId.toString();
+        int i = s.indexOf("_modifier_");
+        return i > 0 ? s.substring(0, i) : s;
     }
 
     @Nullable
@@ -455,8 +470,9 @@ public final class AttributeReader {
         Stat stat = stat(b.attr, b.nameKey, b.text, improved, b.value, e.star());
         MutableComponent line = iconLine(style.bullets().base(), Style.EMPTY, stat);
         if (e.star()) line.append(Component.literal(" " + style.bullets().star()).withStyle(Style.EMPTY.withColor(style.hybridColors().star())));
+        String key = "total:" + e.attribute() + "|" + (e.operation() == null ? "merged" : e.operation().getSerializedName());
         out.add(TooltipLine.data(line, section, "statscope", section == SectionId.CORE ? "data:core" : "data:base", Visibility.ALWAYS)
-            .withAttribute(e).withPayload(stat.payload));
+            .withAttribute(e).withPayload(stat.payload).withIdent(TooltipLine.Ident.of(key, stat.payload.text())));
         if (b.info != null) {
             Style dim = Style.EMPTY.withColor(style.hybridColors().status());
             MutableComponent l = Component.empty();

@@ -123,6 +123,17 @@ public final class ApotheosisCompat implements CompatProvider {
         }
     }
 
+    /** Apotheosis compares on its own key (left Shift by default) when its config allows it (concept 4.1). */
+    @Nullable
+    @Override
+    public String compareConflict(String ourKey) {
+        if (!dev.shadowsoffire.apotheosis.AdventureConfig.enableEquipmentCompare) return null;
+        var key = dev.shadowsoffire.apotheosis.client.AdventureKeys.COMPARE_EQUIPMENT;
+        if (key.isUnbound() || !key.saveString().equals(ourKey)) return null;
+        return "Apotheosis' equipment comparison uses the same key (" + ourKey + "), so two comparisons show. Unbind '"
+            + Component.translatable(key.getName()).getString() + "' or set \"Enable Equipment Comparisons\" to false in config/apotheosis/apotheosis.cfg.";
+    }
+
     @Override
     public void exemptSkippedIds(ItemStack stack, Consumer<ResourceLocation> out) {
         SocketHelper.getGems(stack).streamValidGems().forEach(g -> g.skipModifierIds(out));
@@ -138,7 +149,8 @@ public final class ApotheosisCompat implements CompatProvider {
         if (bonus != null && bonus > 0) {
             // same number as Apotheosis' own line, own wording for the footer
             out.add(TooltipLine.data(Component.translatable("statscope.durability.ignores", Math.round(100F * bonus))
-                .withStyle(ChatFormatting.YELLOW), SectionId.FOOTER, "apotheosis", "data:durability_bonus", Visibility.ALWAYS).withOrder(20));
+                .withStyle(ChatFormatting.YELLOW), SectionId.FOOTER, "apotheosis", "data:durability_bonus", Visibility.ALWAYS).withOrder(20)
+                .withIdent(TooltipLine.Ident.of("durability_bonus", null, Math.round(100F * bonus))));
             out.activate(DURABILITY);
         }
     }
@@ -153,6 +165,7 @@ public final class ApotheosisCompat implements CompatProvider {
             MutableComponent desc = inst.getDescription(actx);
             if (desc.getContents() == PlainTextContents.EMPTY && desc.getSiblings().isEmpty()) continue; // stat affixes: attribute lines
             Affix affix = inst.getAffix();
+            String affixKey = "affix:" + inst.affix().getId();
             SectionId section = ctx.rules().affixSection(codecId(affix), affix.definition().type().getSerializedName());
             if (section == null) section = SectionId.EFFECTS;
             boolean star = inst.level() > 1.0F;
@@ -161,7 +174,7 @@ public final class ApotheosisCompat implements CompatProvider {
                 // Apotheosis draws its own Stoneforming component (kept by a class rule); add the name above it
                 Component name = inst.getName(true).copy().withStyle(Style.EMPTY.withColor(nameColor));
                 stoneforming.add(TooltipLine.data(name, SectionId.LEGENDARY, "apotheosis", "data:affix_name", Visibility.ALWAYS)
-                    .withPayload(new Payload.Paragraph("legendary_name", name, star, null)));
+                    .withPayload(new Payload.Paragraph("legendary_name", name, star, null)).withIdent(TooltipLine.Ident.of(affixKey, inst.getName(true))));
                 stoneforming.add(TooltipLine.data(info(inst, actx, style, false), SectionId.LEGENDARY, "apotheosis", "data:affix_info", Visibility.CTRL));
                 continue;
             }
@@ -169,17 +182,17 @@ public final class ApotheosisCompat implements CompatProvider {
             if (section == SectionId.LEGENDARY) {
                 Component name = inst.getName(true).copy().withStyle(Style.EMPTY.withColor(nameColor));
                 out.add(TooltipLine.data(name.copy().append(star ? Component.literal(" " + style.bullets().star()) : Component.empty()), section,
-                    "apotheosis", "data:affix_name", Visibility.ALWAYS).withPayload(new Payload.Paragraph("legendary_name", name, star, null)));
+                    "apotheosis", "data:affix_name", Visibility.ALWAYS).withPayload(new Payload.Paragraph("legendary_name", name, star, null)).withIdent(TooltipLine.Ident.of(affixKey, inst.getName(true))));
                 Component body = desc.getStyle().getColor() == null ? desc.copy().withStyle(Style.EMPTY.withColor(style.hybridColors().legendaryText())) : desc;
                 out.add(TooltipLine.data(Component.literal("  ").append(body), section, "apotheosis", "data:affix", Visibility.ALWAYS)
-                    .withPayload(new Payload.Paragraph("legendary_text", body, false, effectKey)));
+                    .withPayload(new Payload.Paragraph("legendary_text", body, false, effectKey)).withIdent(TooltipLine.Ident.of(affixKey + "#text", inst.getName(true))));
                 out.add(TooltipLine.data(info(inst, actx, style, false), section, "apotheosis", "data:affix_info", Visibility.CTRL));
             } else {
                 boolean resistance = section == SectionId.RESISTANCES;
                 String bullet = resistance ? style.bullets().resistance() : star ? style.bullets().effectStar() : style.bullets().effect();
                 Component body = desc.copy().withStyle(Style.EMPTY.withColor(resistance ? style.hybridColors().resistance() : style.hybridColors().effect()));
                 out.add(TooltipLine.data(Component.literal(bullet).append(body), section, "apotheosis", "data:affix", Visibility.ALWAYS)
-                    .withPayload(new Payload.Paragraph(resistance ? "resistance" : "effect", body, star, effectKey)));
+                    .withPayload(new Payload.Paragraph(resistance ? "resistance" : "effect", body, star, effectKey)).withIdent(TooltipLine.Ident.of(affixKey, inst.getName(true))));
                 out.add(TooltipLine.data(info(inst, actx, style, true), section, "apotheosis", "data:affix_info", Visibility.CTRL));
             }
             explanation(effectKey, section, style, out);
@@ -210,14 +223,14 @@ public final class ApotheosisCompat implements CompatProvider {
             }
             Component bonus = g.getSocketBonusTooltip(actx);
             out.add(TooltipLine.data(Component.literal(style.bullets().socketFilled() + " ").append(bonus), SectionId.SOCKETS, "apotheosis",
-                "data:socket", Visibility.ALWAYS).withPayload(new Payload.Gem(g.gemStack(), bonus)));
+                "data:socket", Visibility.ALWAYS).withPayload(new Payload.Gem(g.gemStack(), bonus)).withIdent(TooltipLine.Ident.of("gem:" + g.gem().getId(), g.gemStack().getHoverName())));
         }
         if (empty > 0) {
             MutableComponent c = Component.empty();
             for (int i = 0; i < empty; i++) c.append(style.bullets().socketEmpty() + " ");
             c.append(Component.translatable(empty == 1 ? "statscope.sockets.empty.one" : "statscope.sockets.empty", empty));
             out.add(TooltipLine.data(c.withStyle(Style.EMPTY.withColor(style.colors().dim())), SectionId.SOCKETS, "apotheosis", "data:socket_empty",
-                Visibility.ALWAYS).withPayload(new Payload.EmptySockets(empty)));
+                Visibility.ALWAYS).withPayload(new Payload.EmptySockets(empty)).withIdent(TooltipLine.Ident.of("sockets_empty", null, empty)));
         }
         out.activate(SOCKETS);
     }

@@ -24,7 +24,7 @@ public final class TestData {
     /** Stands in for Apotheosis' socket component, which replaces the raw marker in GatherComponents. */
     public record FakeSocket() implements TooltipComponent {}
 
-    public static final String[] RULE_FILES = {"00_base.json", "10_apotheosis.json", "20_spell_engine.json", "30_mods.json", "40_enchantments.json"};
+    public static final String[] RULE_FILES = {"00_base.json", "10_apotheosis.json", "20_spell_engine.json", "30_mods.json", "40_enchantments.json", "50_compare.json"};
 
     private TestData() {}
 

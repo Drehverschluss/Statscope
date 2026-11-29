@@ -28,7 +28,7 @@ import org.jetbrains.annotations.Nullable;
 public record StyleDef(int format, String name, List<SectionStyle> sections, CoreStats coreStats, Bullets bullets,
                        Legendary legendary, Separators separators, Sockets sockets, Colors colors, Footer footer,
                        String apotheosisRarityWord, String view, Layout layout, List<List<SectionId>> groups,
-                       TypeLine typeLine, HybridColors hybridColors) {
+                       TypeLine typeLine, HybridColors hybridColors, Compare compare) {
     public static final int FORMAT = 1;
     /** Drawn view with components (phase 3). */
     public static final String VIEW_HYBRID = "hybrid";
@@ -278,6 +278,34 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
         }
     }
 
+    /**
+     * Markers of the comparison with the equipped item (phase 4): colors and glyphs.
+     *
+     * @param better   difference that is better ("▲ 0.30")
+     * @param worse    difference that is worse ("▼ 0.25")
+     * @param added    "new" entries
+     * @param lost     lost entries ("▼ lost: +20% Overheal")
+     * @param changed  difference that is neither better nor worse (neutral attributes)
+     * @param up       glyph for a higher value
+     * @param down     glyph for a lower value
+     * @param newBadge draw "new" in a small frame (hybrid view)
+     */
+    public record Compare(TextColor better, TextColor worse, TextColor added, TextColor lost, TextColor changed, String up, String down,
+                          boolean newBadge) {
+        public static final Compare DEFAULT = new Compare(TextColor.fromRgb(0x7BC96F), TextColor.fromRgb(0xE8706A), TextColor.fromRgb(0x7BC96F),
+            TextColor.fromRgb(0xE8706A), TextColor.fromRgb(0xBDB4C7), "▲", "▼", true);
+        public static final Codec<Compare> CODEC = RecordCodecBuilder.create(i -> i.group(
+            TextColor.CODEC.optionalFieldOf("better", DEFAULT.better).forGetter(Compare::better),
+            TextColor.CODEC.optionalFieldOf("worse", DEFAULT.worse).forGetter(Compare::worse),
+            TextColor.CODEC.optionalFieldOf("new", DEFAULT.added).forGetter(Compare::added),
+            TextColor.CODEC.optionalFieldOf("lost", DEFAULT.lost).forGetter(Compare::lost),
+            TextColor.CODEC.optionalFieldOf("changed", DEFAULT.changed).forGetter(Compare::changed),
+            Codec.STRING.optionalFieldOf("up", DEFAULT.up).forGetter(Compare::up),
+            Codec.STRING.optionalFieldOf("down", DEFAULT.down).forGetter(Compare::down),
+            Codec.BOOL.optionalFieldOf("new_badge", DEFAULT.newBadge).forGetter(Compare::newBadge)
+        ).apply(i, Compare::new));
+    }
+
     /** Default groups of the hybrid view (separator between groups, only a small gap inside a group). */
     public static final List<List<SectionId>> DEFAULT_GROUPS = List.of(
         List.of(SectionId.TYPE, SectionId.CORE),
@@ -291,7 +319,7 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
     public static final List<SectionId> DEFAULT_ORDER = List.of(SectionId.values());
     public static final StyleDef DEFAULT = new StyleDef(FORMAT, "Default", defaultSections(), CoreStats.DEFAULT, Bullets.DEFAULT,
         Legendary.DEFAULT, Separators.DEFAULT, Sockets.DEFAULT, Colors.DEFAULT, Footer.DEFAULT, "never", VIEW_HYBRID,
-        Layout.DEFAULT, DEFAULT_GROUPS, TypeLine.DEFAULT, HybridColors.DEFAULT);
+        Layout.DEFAULT, DEFAULT_GROUPS, TypeLine.DEFAULT, HybridColors.DEFAULT, Compare.DEFAULT);
 
     public boolean hybrid() {
         return VIEW_HYBRID.equals(view);
@@ -300,7 +328,7 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
     /** The same style with another view (fallback to the text view). */
     public StyleDef withView(String v) {
         return new StyleDef(format, name, sections, coreStats, bullets, legendary, separators, sockets, colors, footer,
-            apotheosisRarityWord, v, layout, groups, typeLine, hybridColors);
+            apotheosisRarityWord, v, layout, groups, typeLine, hybridColors, compare);
     }
 
     /** Index of the group a section belongs to; unlisted sections get their own group behind the listed ones. */
@@ -381,7 +409,8 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
             field(file, o, "layout", Layout.CODEC, Layout.DEFAULT, log),
             groups(file, o, log),
             field(file, o, "type_line", TypeLine.CODEC, TypeLine.DEFAULT, log),
-            field(file, o, "colors", HybridColors.CODEC, HybridColors.DEFAULT, log));
+            field(file, o, "colors", HybridColors.CODEC, HybridColors.DEFAULT, log),
+            field(file, o, "compare", Compare.CODEC, Compare.DEFAULT, log));
     }
 
     private static String view(String file, JsonObject o, Consumer<String> log) {

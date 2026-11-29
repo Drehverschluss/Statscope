@@ -143,6 +143,52 @@ public final class CompatManager {
             scratch.forEach(Runnable::run);
         }
 
+        @Override
+        public void equippedSlots(ItemStack hovered, Player player, SlotSink sink) {
+            if (failed) return;
+            List<Runnable> scratch = new ArrayList<>();
+            try {
+                inner.equippedSlots(hovered, player, (id, index, name, stack) -> scratch.add(() -> sink.slot(id, index, name, stack)));
+            } catch (Throwable t) {
+                fail(t);
+                return;
+            }
+            scratch.forEach(Runnable::run);
+        }
+
+        @Override
+        public int sidePanelWidth(ItemStack stack) {
+            if (failed) return 0;
+            try {
+                return inner.sidePanelWidth(stack);
+            } catch (Throwable t) {
+                fail(t);
+                return 0;
+            }
+        }
+
+        @Override
+        public void nestedTooltip(boolean begin) {
+            if (failed) return;
+            try {
+                inner.nestedTooltip(begin);
+            } catch (Throwable t) {
+                fail(t);
+            }
+        }
+
+        @Nullable
+        @Override
+        public String compareConflict(String ourKey) {
+            if (failed) return null;
+            try {
+                return inner.compareConflict(ourKey);
+            } catch (Throwable t) {
+                fail(t);
+                return null;
+            }
+        }
+
         @Nullable
         @Override
         public WeaponRange weaponRange(ItemStack stack) {

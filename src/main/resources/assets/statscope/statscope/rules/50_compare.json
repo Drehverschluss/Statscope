@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "compare": {
+    "partners": {
+      "melee": { "slots": ["mainhand", "offhand"], "match": "category" },
+      "ranged": { "slots": ["mainhand", "offhand"], "match": "category" },
+      "caster_weapon": { "slots": ["mainhand", "offhand"], "match": "category" },
+      "shield": { "slots": ["offhand", "mainhand"], "match": "category" },
+      "tool": { "slots": ["mainhand", "offhand"], "match": "tool_kind" },
+      "armor": { "slots": ["same_slot"], "match": "slot" },
+      "caster_armor": { "slots": ["same_slot"], "match": "slot" },
+      "jewelry": { "slots": ["curios"], "match": "slot" }
+    },
+    "polarity": {
+      "ranged_weapon:pull_time": "lower"
+    }
+  }
+}

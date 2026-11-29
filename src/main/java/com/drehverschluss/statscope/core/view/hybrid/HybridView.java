@@ -1,5 +1,7 @@
 package com.drehverschluss.statscope.core.view.hybrid;
 
+import com.drehverschluss.statscope.core.compare.CompareResult;
+import com.drehverschluss.statscope.core.compare.CompareView;
 import com.drehverschluss.statscope.core.classify.Keys;
 import com.drehverschluss.statscope.core.model.Payload;
 import com.drehverschluss.statscope.core.model.SectionId;
@@ -42,14 +44,21 @@ public final class HybridView {
     private static final int TEXT_HEIGHT = 9;
     private static final String CENTER = "center";
     private static final String LEFT = "left";
+    /** Gap in front of right-aligned cells (comparison markers). */
+    private static final int RIGHT_GAP = 6;
 
     /**
      * Options of one build.
      *
      * @param keyHint     footer line with the key hint, or null
      * @param headerWidth width of the title line including the indent of the tooltip renderer (Tooltip Overhaul's icon)
+     * @param compare     comparison with the equipped item (phase 4), or null
      */
-    public record Options(boolean alt, boolean ctrl, @Nullable Component keyHint, int headerWidth, double guiScale) {}
+    public record Options(boolean alt, boolean ctrl, @Nullable Component keyHint, int headerWidth, double guiScale, @Nullable CompareView compare) {
+        public Options(boolean alt, boolean ctrl, @Nullable Component keyHint, int headerWidth, double guiScale) {
+            this(alt, ctrl, keyHint, headerWidth, guiScale, null);
+        }
+    }
 
     /** Result: the elements (without index 0) and their shared layout. */
     public record Result(List<Either<FormattedText, TooltipComponent>> elements, HybridLayout layout) {}
@@ -65,6 +74,14 @@ public final class HybridView {
     private int wrapAt;
     private boolean wrappedAny;
     private int widestUnwrapped;
+    /** Comparison of this build (phase 4), or null. */
+    @Nullable
+    private final CompareView cv;
+    /** Its result if markers are shown, or null. */
+    @Nullable
+    private final CompareResult cmp;
+    /** Markers in every section (inline), else only the core stats (compact). */
+    private final boolean cmpAll;
 
     private HybridView(StyleDef style, Options opt, Measure m) {
         this.style = style;
@@ -73,6 +90,9 @@ public final class HybridView {
         this.lh = style.layout().lineHeight();
         this.small = style.layout().snap(style.layout().smallScale(), opt.guiScale());
         this.iconCol = style.layout().iconColumn();
+        this.cv = opt.compare() != null && opt.compare().mode() != CompareView.Mode.OFF ? opt.compare() : null;
+        this.cmp = cv != null ? cv.result() : null;
+        this.cmpAll = cv != null && cv.allSections();
     }
 
     /**
@@ -118,11 +138,16 @@ public final class HybridView {
             List<Object> sec = new ArrayList<>();
             boolean center = ss.align() == StyleDef.Align.CENTER;
             switch (ss.id()) {
-                case TYPE -> type(lines, center, sec);
+                case TYPE -> {
+                    type(lines, center, sec);
+                    compareHeader(center, sec);
+                }
                 case CORE -> core(lines, center, sec);
                 case FOOTER -> footer(lines, sec);
                 default -> generic(ss.id(), lines, center, sec);
             }
+            if (cmpAll && ss.id() == SectionId.SET_BONUS) setChanges(sec);
+            if (cmpAll && ss.id() != SectionId.FOOTER) lostRows(ss.id(), sec);
             if (sec.isEmpty()) continue;
             int group = style.groupOf(ss.id());
             if (lastGroup != Integer.MIN_VALUE) {
@@ -194,6 +219,8 @@ public final class HybridView {
             for (int i = 0; i < status.size(); i++) {
                 if (i > 0) c.append(Component.literal(" · ").withStyle(dim()));
                 c.append(Texts.recolor(status.get(i).text(), style.hybridColors().status()));
+                CompareResult.Mark mk = cmpAll ? markOf(status.get(i)) : null;
+                if (mk != null) c.append(" ").append(markText(mk));
                 // info key: the power level factor right behind the power level ("Power Level: 9 ×1.76")
                 if (factor != null && "dungeon_difficulty_power_level".equals(status.get(i).ruleId())) {
                     c.append(Component.literal(" ").append(factor).withStyle(Style.EMPTY.withColor(style.hybridColors().accent())));
@@ -229,6 +256,12 @@ public final class HybridView {
                 cells.add(text(s.value(), big));
                 cells.add(text(Component.literal(" ").append(s.name()), 1F));
                 if (s.star()) cells.add(text(star(), 1F));
+                // comparison: the marker right behind the big value (mockup section 2)
+                CompareResult.Mark mk = markOf(first);
+                if (mk != null) {
+                    cells.add(text(Component.literal(" "), 1F));
+                    cells.add(markCell(mk, 1F));
+                }
                 out.add(row(cells, align, 0, false));
             } else if (first.isText()) {
                 plain(first, align, out);
@@ -256,6 +289,8 @@ public final class HybridView {
                         if (style.coreStats().icons() && sp.icon() >= 0) c.append(icon(sp.icon())).append(" ");
                         c.append(sp.rest());
                     }
+                    CompareResult.Mark mk = markOf(l);
+                    if (mk != null) c.append(" ").append(markText(mk));
                 }
                 if (any) out.add(row(List.of(text(c, small)), align, 0, false));
             }
@@ -281,7 +316,7 @@ public final class HybridView {
                 MutableComponent c = Component.empty().append(name.body());
                 if (name.star()) c.append(star());
                 c.append(Component.literal(" · ").withStyle(dim())).append(text.body());
-                wrapped(List.of(), c, List.of(), LEFT, 0, false, 1F, out);
+                wrapped(List.of(), c, List.of(), LEFT, 0, false, 1F, right(l), out);
                 i++;
                 continue;
             }
@@ -291,15 +326,15 @@ public final class HybridView {
             } else if (p instanceof Payload.Paragraph para) {
                 paragraph(l, para, out);
             } else if (p instanceof Payload.Gem gem) {
-                gemRow(gem, out);
+                gemRow(gem, l, out);
             } else if (p instanceof Payload.SetBonus set) {
-                setRow(set, out);
+                setRow(set, l, out);
             } else if (p instanceof Payload.Enchant en) {
-                enchantRow(en, out);
+                enchantRow(en, l, out);
             } else if (id == SectionId.BASE && !accent(l)) {
                 stat(l, null, out);
             } else if (id == SectionId.ENCHANTMENTS && "enchantment".equals(l.ruleId()) && !isRed(l.text())) {
-                wrapped(List.of(), Texts.recolor(l.text(), style.hybridColors().enchantment()), List.of(), align, 0, false, 1F, out);
+                wrapped(List.of(), Texts.recolor(l.text(), style.hybridColors().enchantment()), List.of(), align, 0, false, 1F, right(l), out);
             } else {
                 plain(l, accent(l) ? LEFT : align, out);
             }
@@ -330,6 +365,8 @@ public final class HybridView {
                 Component t = joined.get(i).text();
                 if (!ctrl && "afterwear_integrity".equals(joined.get(i).ruleId())) t = withoutPercent(t);
                 c.append(Texts.recolor(t, style.hybridColors().status()));
+                CompareResult.Mark mk = cmpAll ? markOf(joined.get(i)) : null;
+                if (mk != null) c.append(" ").append(markText(mk));
             }
             wrapped(List.of(), c, List.of(), LEFT, 0, false, small, out);
         }
@@ -342,6 +379,7 @@ public final class HybridView {
             Component t = hint ? Texts.recolor(l.text(), style.hybridColors().status()) : l.text();
             wrapped(List.of(), Texts.trimStart(t), List.of(), LEFT, 0, accent(l), hint || accent(l) ? small : 1F, out);
         }
+        if (cmpAll) lostRows(SectionId.FOOTER, out);
         if (opt.keyHint != null && style.footer().keyHint()) {
             out.add(row(List.of(text(opt.keyHint, small)), LEFT, 0, false));
         }
@@ -380,7 +418,7 @@ public final class HybridView {
         }
         if (iconCol > 0) prefix.add(iconCell(icon));
         else if (icon >= 0) prefix.add(text(Component.empty().append(icon(icon)).append(" "), 1F));
-        wrapped(prefix, body, suffix, LEFT, 0, false, 1F, out);
+        wrapped(prefix, body, suffix, LEFT, 0, false, 1F, right(l), out);
     }
 
     private void paragraph(TooltipLine l, Payload.Paragraph p, List<Object> out) {
@@ -390,13 +428,13 @@ public final class HybridView {
                 String b = p.kind().equals("resistance") ? style.bullets().resistance() : style.bullets().effect();
                 TextColor color = p.kind().equals("resistance") ? style.hybridColors().resistance() : style.hybridColors().effect();
                 List<Cell> suffix = p.star() ? List.of(text(star(), 1F)) : List.of();
-                wrapped(List.of(text(Component.literal(b).withStyle(Style.EMPTY.withColor(color)), 1F)), p.body(), suffix, LEFT, 0, accent, 1F, out);
+                wrapped(List.of(text(Component.literal(b).withStyle(Style.EMPTY.withColor(color)), 1F)), p.body(), suffix, LEFT, 0, accent, 1F, right(l), out);
             }
             case "legendary_name" -> {
                 List<Cell> cells = new ArrayList<>();
                 cells.add(text(p.body(), 1F));
                 if (p.star()) cells.add(text(star(), 1F));
-                out.add(row(cells, LEFT, 0, accent));
+                out.add(row(cells, LEFT, 0, accent, right(l)));
             }
             case "set_active" -> {
                 // no second arrow if the bonus text brings its own (icon packs write "▲+10%")
@@ -405,54 +443,55 @@ public final class HybridView {
                 boolean own = !b.isBlank() && (t.startsWith(b.strip()) || !t.isEmpty() && Glyphs.isIcon(t.codePointAt(0)));
                 List<Cell> prefix = own || b.isEmpty() ? List.of()
                     : List.of(text(Component.literal(b).withStyle(Style.EMPTY.withColor(style.hybridColors().setActive())), 1F));
-                wrapped(prefix, p.body(), List.of(), LEFT, 0, accent, 1F, out);
+                wrapped(prefix, p.body(), List.of(), LEFT, 0, accent, 1F, right(l), out);
             }
             case "set_piece", "set_piece_worn" -> wrapped(List.of(), p.body(), List.of(), LEFT, 0, accent, small, out);
             case "note" -> wrapped(List.of(text(Component.literal(" "), 1F)), p.body(), List.of(), LEFT, iconCol, accent, small, out);
             default -> wrapped(List.of(), p.body(), List.of(), LEFT, 0, accent,
-                accent && (l.visibility() == Visibility.CTRL || p.kind().equals("explanation")) ? small : 1F, out);
+                accent && (l.visibility() == Visibility.CTRL || p.kind().equals("explanation")) ? small : 1F, right(l), out);
         }
     }
 
     /** Filled socket: [gem picture] [icon column] bonus. */
-    private void gemRow(Payload.Gem gem, List<Object> out) {
+    private void gemRow(Payload.Gem gem, TooltipLine l, List<Object> out) {
         List<Cell> prefix = new ArrayList<>();
         float s = style.sockets().gemScale();
         prefix.add(new Cell(null, gem.gem(), s, Math.round(16 * s) + 2, 0));
         Texts.IconSplit sp = Texts.splitIcon(gem.bonus());
         if (iconCol > 0) prefix.add(iconCell(sp.icon()));
-        wrapped(prefix, Texts.trimStart(sp.rest()), List.of(), LEFT, 0, false, 1F, out);
+        wrapped(prefix, Texts.trimStart(sp.rest()), List.of(), LEFT, 0, false, 1F, right(l), out);
     }
 
     /**
      * Enchantment (phase 3.5): [icon column] name and level as the game writes them, the numbers small behind; a long
      * line wraps after the name.
      */
-    private void enchantRow(Payload.Enchant en, List<Object> out) {
+    private void enchantRow(Payload.Enchant en, TooltipLine l, List<Object> out) {
         List<Cell> prefix = new ArrayList<>();
         if (iconCol > 0) prefix.add(iconCell(en.icon()));
         else if (en.icon() >= 0) prefix.add(text(Component.empty().append(icon(en.icon())).append(" "), 1F));
+        List<Cell> right = right(l);
         if (en.value() == null) {
-            wrapped(prefix, en.name(), List.of(), LEFT, 0, false, 1F, out);
+            wrapped(prefix, en.name(), List.of(), LEFT, 0, false, 1F, right, out);
             return;
         }
         Cell value = text(Component.literal("  ").append(en.value()), small);
-        int pw = 0;
+        int pw = 0, rw = rightWidth(right);
         for (Cell c : prefix) pw += c.width();
         int nameWidth = (int) Math.ceil(m.width(en.name()));
-        if (pw + nameWidth + value.width() <= wrapAt) {
+        if (pw + nameWidth + value.width() + rw <= wrapAt) {
             List<Cell> cells = new ArrayList<>(prefix);
             cells.add(text(en.name(), 1F));
             cells.add(value);
-            out.add(row(cells, LEFT, 0, false));
+            out.add(row(cells, LEFT, 0, false, right));
         } else {
-            wrapped(prefix, en.name(), List.of(), LEFT, 0, false, 1F, out);
+            wrapped(prefix, en.name(), List.of(), LEFT, 0, false, 1F, right, out);
             wrapped(List.of(new Cell(null, null, 1F, pw, 0)), en.value(), List.of(), LEFT, 0, false, small, out);
         }
     }
 
-    /** "Astral Regalia ◆ ◆ ◇ ◇ 2/4". */
-    private void setRow(Payload.SetBonus set, List<Object> out) {
+    /** "Astral Regalia ◆ ◆ ◇ ◇ 2/4"; with the comparison "2/4 → 3/4" when the swap changes the worn pieces. */
+    private void setRow(Payload.SetBonus set, TooltipLine l, List<Object> out) {
         MutableComponent c = Component.empty().append(set.name()).append(" ");
         MutableComponent pieces = Component.empty();
         for (int i = 0; i < set.total(); i++) {
@@ -461,6 +500,11 @@ public final class HybridView {
                 .withStyle(Style.EMPTY.withColor(worn ? style.hybridColors().legendaryText() : style.colors().dim())));
         }
         c.append(pieces).append(Component.literal(set.worn() + "/" + set.total()).withStyle(dim()));
+        CompareResult.SetChange ch = cmpAll && l.ident() != null ? setChange(l.ident().key()) : null;
+        if (ch != null) {
+            TextColor col = ch.after() > ch.before() ? style.compare().better() : style.compare().worse();
+            c.append(Component.literal(" → " + ch.after() + "/" + ch.total()).withStyle(Style.EMPTY.withColor(col)));
+        }
         out.add(row(List.of(text(c, 1F)), LEFT, 0, false));
     }
 
@@ -475,11 +519,156 @@ public final class HybridView {
         if (l.payload() instanceof Payload.Paragraph p && p.kind().equals("breakdown")) t = p.body(); // without the text view's "┇"
         // info lines (Ctrl) are small like the mockup; ability details (Alt) keep the normal size
         float scale = l.visibility() == Visibility.CTRL ? small : 1F;
-        wrapped(List.of(), t, List.of(), accent ? LEFT : align, 0, accent, scale, out);
+        wrapped(List.of(), t, List.of(), accent ? LEFT : align, 0, accent, scale, accent ? List.of() : right(l), out);
     }
 
     private static void foreign(TooltipLine l, List<Object> out) {
         l.content().right().ifPresent(out::add);
+    }
+
+    // ------------------------------------------------------------------------------------------------ comparison
+
+    @Nullable
+    private CompareResult.Mark markOf(TooltipLine l) {
+        if (cmp == null || !cmpAll && l.section() != SectionId.CORE) return null;
+        return cmp.markOf(l);
+    }
+
+    /** "▲ 0.30" / "▼ 0.25" / "new" in the style's colors. */
+    private Component markText(CompareResult.Mark mk) {
+        StyleDef.Compare c = style.compare();
+        return switch (mk.change()) {
+            case NEW -> Component.translatable("statscope.compare.new").withStyle(Style.EMPTY.withColor(c.added()));
+            case BETTER, WORSE, CHANGED -> {
+                TextColor col = mk.change() == CompareResult.Change.BETTER ? c.better() : mk.change() == CompareResult.Change.WORSE ? c.worse() : c.changed();
+                yield Component.literal((mk.up() ? c.up() : c.down()) + " " + mk.amount()).withStyle(Style.EMPTY.withColor(col));
+            }
+        };
+    }
+
+    /** A marker cell; "new" gets a thin frame if the style wants the badge. */
+    private Cell markCell(CompareResult.Mark mk, float scale) {
+        Component t = markText(mk);
+        int w = (int) Math.ceil(m.width(t) * scale);
+        if (mk.change() == CompareResult.Change.NEW && style.compare().newBadge()) {
+            return new Cell(t, null, scale, w + 4, 0, 0xA0000000 | style.compare().added().getValue());
+        }
+        return new Cell(t, null, scale, w, 0);
+    }
+
+    /** Right-aligned marker of a line (small), or nothing. */
+    private List<Cell> right(@Nullable TooltipLine l) {
+        if (l == null) return List.of();
+        CompareResult.Mark mk = markOf(l);
+        return mk == null ? List.of() : List.of(markCell(mk, small));
+    }
+
+    private static int rightWidth(List<Cell> right) {
+        if (right.isEmpty()) return 0;
+        int w = RIGHT_GAP;
+        for (Cell c : right) w += c.width();
+        return w;
+    }
+
+    /**
+     * Under the status line: "vs. equipped: Smoldering Aeternium Claymore" (small), the notes (other rings, a free
+     * slot), in compact mode the summary; or "Nothing comparable equipped" dimmed.
+     */
+    private void compareHeader(boolean center, List<Object> out) {
+        if (cv == null) return;
+        String align = center ? CENTER : LEFT;
+        TextColor dim = style.hybridColors().status();
+        if (cv.result() == null || cv.partnerName() == null) {
+            out.add(row(List.of(text(Component.translatable("statscope.compare.nothing").withStyle(Style.EMPTY.withColor(style.colors().dim())), small)),
+                align, 0, false));
+            return;
+        }
+        Component head = Component.translatable(cv.replaced() ? "statscope.compare.vs" : "statscope.compare.vs_free",
+            Component.empty().append(cv.partnerName())).withStyle(Style.EMPTY.withColor(dim));
+        wrapped(List.of(), head, List.of(), align, 0, false, small, out);
+        for (Component n : cv.notes()) wrapped(List.of(), Component.empty().append(n).withStyle(Style.EMPTY.withColor(dim)), List.of(), align, 0, false, small, out);
+        if (cv.mode() == CompareView.Mode.COMPACT || cv.result().isEmpty()) {
+            out.add(row(List.of(text(summary(cv.result()), small)), align, 0, false));
+        }
+    }
+
+    /** "3 better · 2 worse · 2 new · 3 lost" (only the parts that are not zero), or "No differences". */
+    private Component summary(CompareResult r) {
+        StyleDef.Compare c = style.compare();
+        MutableComponent s = Component.empty();
+        boolean any = false;
+        any = part(s, any, r.better(), "statscope.compare.sum.better", c.better());
+        any = part(s, any, r.worse(), "statscope.compare.sum.worse", c.worse());
+        any = part(s, any, r.added(), "statscope.compare.sum.new", c.added());
+        any = part(s, any, r.removed(), "statscope.compare.sum.lost", c.lost());
+        if (!any) s.append(Component.translatable("statscope.compare.sum.none").withStyle(dim()));
+        return s;
+    }
+
+    private boolean part(MutableComponent s, boolean any, int n, String key, TextColor color) {
+        if (n <= 0) return any;
+        if (any) s.append(Component.literal(" · ").withStyle(dim()));
+        s.append(Component.translatable(key, n).withStyle(Style.EMPTY.withColor(color)));
+        return true;
+    }
+
+    /**
+     * Lost entries of a section: collapsed into one small red line ("▼ lost: +20% Overheal", "▼ 2 effects lost: Loot
+     * Piñata, Weakness"); with the info key every lost line in full.
+     */
+    private void lostRows(SectionId id, List<Object> out) {
+        if (cmp == null) return;
+        List<CompareResult.Lost> lost = cmp.lost().get(id);
+        if (lost == null || lost.isEmpty()) return;
+        TextColor col = style.compare().lost();
+        String down = style.compare().down();
+        if (opt.ctrl) {
+            out.add(row(List.of(text(Component.literal(down + " ").append(Component.translatable("statscope.compare.lost.title"))
+                .withStyle(Style.EMPTY.withColor(col)), small)), LEFT, 0, false));
+            for (CompareResult.Lost l : lost) {
+                Component full = l.line().payload() instanceof Payload.Stat s ? s.text() : l.line().payload() instanceof Payload.Paragraph p ? p.body()
+                    : l.line().payload() instanceof Payload.Gem g ? g.bonus() : l.line().text() != null ? l.line().text() : l.name();
+                if (l.detail() != null && l.detail().payload() instanceof Payload.Paragraph d) full = Component.empty().append(full).append(": ").append(d.body());
+                wrapped(List.of(text(Component.literal("  "), small)), Texts.recolor(Component.empty().append(full), col), List.of(), LEFT, 0, false, small, out);
+            }
+            return;
+        }
+        MutableComponent names = Component.empty();
+        for (int i = 0; i < lost.size(); i++) {
+            if (i > 0) names.append(", ");
+            names.append(Component.literal(Texts.stripIcon(lost.get(i).name().getString()).replaceAll("§.", "").strip()));
+        }
+        Component line = lost.size() == 1
+            ? Component.translatable("statscope.compare.lost.one", down, names)
+            : Component.translatable("statscope.compare.lost.many." + id.id(), down, lost.size(), names);
+        wrapped(List.of(), Component.empty().append(line).withStyle(Style.EMPTY.withColor(col)), List.of(), LEFT, 0, false, small, out);
+    }
+
+    @Nullable
+    private CompareResult.SetChange setChange(String key) {
+        if (cmp == null) return null;
+        for (CompareResult.SetChange s : cmp.sets()) if (s.key().equals(key)) return s;
+        return null;
+    }
+
+    /**
+     * The set of the equipped item that loses a piece: "▼ Astral Regalia 2/4 → 1/4" and the bonuses that stop working
+     * (small, red). The hovered item's own set is shown in its set row ("2/4 → 3/4"), new bonuses get "new".
+     */
+    private void setChanges(List<Object> out) {
+        if (cmp == null) return;
+        TextColor col = style.compare().lost();
+        for (CompareResult.SetChange s : cmp.sets()) {
+            if (s.ofHovered()) continue;
+            Component head = Component.literal(style.compare().down() + " " + s.name().getString() + " " + s.before() + "/" + s.total()
+                + " → " + s.after() + "/" + s.total()).withStyle(Style.EMPTY.withColor(col));
+            out.add(row(List.of(text(head, small)), LEFT, 0, false));
+            for (TooltipLine b : s.lostBonus()) {
+                Component body = b.payload() instanceof Payload.Paragraph p ? p.body() : b.text();
+                if (body == null) continue;
+                wrapped(List.of(text(Component.literal("  "), small)), Texts.recolor(Component.empty().append(body), col), List.of(), LEFT, 0, false, small, out);
+            }
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ building blocks
@@ -488,23 +677,29 @@ public final class HybridView {
         return l.visibility() == Visibility.ALT || l.visibility() == Visibility.CTRL;
     }
 
-    /**
-     * Rows for [prefix] body [suffix]: if it is wider than the wrap width, the body wraps and the following lines are
-     * indented by the prefix width (hanging indent); the suffix goes behind the last line.
-     */
     private void wrapped(List<Cell> prefix, FormattedText body, List<Cell> suffix, String align, int indent, boolean accent, float scale,
                          List<Object> out) {
+        wrapped(prefix, body, suffix, align, indent, accent, scale, List.of(), out);
+    }
+
+    /**
+     * Rows for [prefix] body [suffix]: if it is wider than the wrap width, the body wraps and the following lines are
+     * indented by the prefix width (hanging indent); the suffix goes behind the last line, the right-aligned cells
+     * (comparison marker) on the first line.
+     */
+    private void wrapped(List<Cell> prefix, FormattedText body, List<Cell> suffix, String align, int indent, boolean accent, float scale,
+                         List<Cell> right, List<Object> out) {
         int in = indent + (accent ? style.layout().accentIndent() : 0);
         int pw = 0, sw = 0;
         for (Cell c : prefix) pw += c.width();
         for (Cell c : suffix) sw += c.width();
         int bodyWidth = (int) Math.ceil(m.width(body) * scale);
-        int avail = wrapAt - in - pw - sw;
+        int avail = wrapAt - in - pw - sw - rightWidth(right);
         if (bodyWidth <= avail || avail < 20) {
             List<Cell> cells = new ArrayList<>(prefix);
             cells.add(new Cell(body, null, scale, bodyWidth, 0));
             cells.addAll(suffix);
-            out.add(row(cells, align, indent, accent));
+            out.add(row(cells, align, indent, accent, right));
             return;
         }
         wrappedAny = true;
@@ -516,13 +711,16 @@ public final class HybridView {
             FormattedText part = parts.get(i);
             cells.add(new Cell(part, null, scale, (int) Math.ceil(m.width(part) * scale), 0));
             if (i == parts.size() - 1) cells.addAll(suffix);
-            out.add(row(cells, align, indent, accent));
+            out.add(row(cells, align, indent, accent, i == 0 ? right : List.of()));
         }
     }
 
-
-    /** Finishes a row: height from the biggest cell, baselines lined up, accent indent. */
     private Row row(List<Cell> cells, String align, int indent, boolean accent) {
+        return row(cells, align, indent, accent, List.of());
+    }
+
+    /** Finishes a row: height from the biggest cell, baselines lined up, accent indent; right cells after a gap. */
+    private Row row(List<Cell> cells, String align, int indent, boolean accent, List<Cell> right) {
         float maxScale = 0;
         float textH = 0;
         for (Cell c : cells) {
@@ -533,22 +731,36 @@ public final class HybridView {
                 textH = Math.max(textH, 16 * c.scale());
             }
         }
+        for (Cell c : right) {
+            if (c.text() != null) {
+                maxScale = Math.max(maxScale, c.scale());
+                textH = Math.max(textH, TEXT_HEIGHT * c.scale());
+            }
+        }
         if (textH == 0) textH = TEXT_HEIGHT;
         List<Cell> done = new ArrayList<>(cells.size());
         int width = indent + (accent ? style.layout().accentIndent() : 0);
         for (Cell c : cells) {
-            int y;
-            if (c.text() != null) y = Math.round((maxScale - c.scale()) * ASCENT);
-            else if (c.item() != null) y = Math.round((textH - 16 * c.scale()) / 2F) - 1;
-            else y = 0;
-            done.add(new Cell(c.text(), c.item(), c.scale(), c.width(), y));
+            done.add(placed(c, maxScale, textH));
             width += c.width();
         }
+        List<Cell> doneRight = new ArrayList<>(right.size());
+        for (Cell c : right) doneRight.add(placed(c, maxScale, textH));
+        width += rightWidth(right);
         if (width > widestUnwrapped && !cells.isEmpty()) widestUnwrapped = Math.max(widestUnwrapped, width);
         int height = (int) Math.ceil(textH) + (lh - TEXT_HEIGHT);
         if (maxScale > 0 && maxScale < 1F) height = (int) Math.ceil(textH) + Math.max(1, Math.round((lh - TEXT_HEIGHT) * maxScale));
         int in = indent + (accent ? style.layout().accentIndent() : 0);
-        return new Row(List.copyOf(done), align, in, accent, indent, argb(style.hybridColors().accent()), height, width, layout);
+        return new Row(List.copyOf(done), align, in, accent, indent, argb(style.hybridColors().accent()), height, width, layout, List.copyOf(doneRight));
+    }
+
+    /** The cell with its y offset: smaller text on the baseline of bigger text, pictures centered. */
+    private static Cell placed(Cell c, float maxScale, float textH) {
+        int y;
+        if (c.text() != null) y = Math.round((maxScale - c.scale()) * ASCENT);
+        else if (c.item() != null) y = Math.round((textH - 16 * c.scale()) / 2F) - 1;
+        else y = 0;
+        return new Cell(c.text(), c.item(), c.scale(), c.width(), y, c.box());
     }
 
     private Cell text(FormattedText t, float scale) {

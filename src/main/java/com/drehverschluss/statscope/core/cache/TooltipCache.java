@@ -20,9 +20,15 @@ public final class TooltipCache<V> {
      * @param inputSize  number of tooltip elements that came in (changes when another mod adds a line)
      * @param takenOver  Statscope built the attribute section itself for this tooltip
      * @param generation bumped on every reload, config or world change
+     * @param compare    state of the comparison (mode, partners), 0 without (phase 4)
      */
     public record Key(int itemHash, int count, int keyState, boolean advanced, String language, String style, int inputSize,
-                      boolean takenOver, int generation) {}
+                      boolean takenOver, int generation, int compare) {
+        public Key(int itemHash, int count, int keyState, boolean advanced, String language, String style, int inputSize,
+                   boolean takenOver, int generation) {
+            this(itemHash, count, keyState, advanced, language, style, inputSize, takenOver, generation, 0);
+        }
+    }
 
     private record Entry<V>(V value, long expiresAt) {}
 

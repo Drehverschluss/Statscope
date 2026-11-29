@@ -39,6 +39,52 @@ public final class TooltipOverhaulCompat implements CompatProvider {
         getItemRating = data.getMethod("getItemRating", ItemStack.class);
     }
 
+    /**
+     * The item preview panel left of the tooltip ({@code SECOND_PANEL_SIZE_X}, 30 by default; drawn about 22 px left of the frame and a little wider, so 30 px are added). Tooltip
+     * Overhaul 2.1.1 shows it for armor ({@code ARMOR_ITEMS_RENDERER}) and tiered items ({@code TIERED_ITEMS_RENDERER});
+     * a frame of its own can switch it on or off, which is not read here.
+     */
+    @Override
+    public int sidePanelWidth(ItemStack stack) {
+        try {
+            Class<?> config = Class.forName("dev.xylonity.tooltipoverhaul.config.TooltipsConfig");
+            var item = stack.getItem();
+            boolean armor = item instanceof net.minecraft.world.item.ArmorItem && !(item instanceof net.minecraft.world.item.AnimalArmorItem);
+            boolean shown = armor ? config.getField("ARMOR_ITEMS_RENDERER").getBoolean(null)
+                : item instanceof net.minecraft.world.item.TieredItem && config.getField("TIERED_ITEMS_RENDERER").getBoolean(null);
+            return shown ? config.getField("SECOND_PANEL_SIZE_X").getInt(null) + 30 : 0;
+        } catch (ReflectiveOperationException e) {
+            return 36;
+        }
+    }
+
+    /** {@code TooltipAnimationState.setSuppressCapture}, or null in other versions. */
+    @Nullable
+    private Method suppressCapture;
+    private boolean suppressLooked;
+
+    /**
+     * A tooltip drawn inside the hovered one (side by side, phase 4) must not become the tooltip Tooltip Overhaul
+     * remembers for pinning and its animation; Tooltip Overhaul's own frame preview switches the capture off the same way.
+     */
+    @Override
+    public void nestedTooltip(boolean begin) {
+        if (!suppressLooked) {
+            suppressLooked = true;
+            try {
+                suppressCapture = Class.forName("dev.xylonity.tooltipoverhaul.client.render.TooltipAnimationState").getMethod("setSuppressCapture", boolean.class);
+            } catch (ReflectiveOperationException e) {
+                suppressCapture = null;
+            }
+        }
+        if (suppressCapture == null) return;
+        try {
+            suppressCapture.invoke(null, begin);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     @Override
     public String id() {
         return "tooltipoverhaul";

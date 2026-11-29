@@ -48,6 +48,44 @@ public interface CompatProvider {
         return null;
     }
 
+    /**
+     * Slots of this integration the hovered item fits (Curios: the ring slots for a ring), with what is in them, in slot
+     * order; empty slots are reported with an empty stack (phase 4, comparison partners).
+     */
+    default void equippedSlots(ItemStack hovered, Player player, SlotSink sink) {}
+
+    /** Receives equipped slots. */
+    interface SlotSink {
+        /**
+         * @param slotName readable slot name ("Ring")
+         */
+        void slot(String slotId, int index, Component slotName, ItemStack stack);
+    }
+
+    /**
+     * Width a tooltip renderer draws left of the tooltip of this item besides the tooltip itself (Tooltip Overhaul: the
+     * item preview panel), so a tooltip placed next to it keeps clear; 0 if none.
+     */
+    default int sidePanelWidth(ItemStack stack) {
+        return 0;
+    }
+
+    /**
+     * A tooltip is drawn inside another one (the equipped item next to the hovered one, phase 4): {@code true} before,
+     * {@code false} after. Tooltip renderers can keep their state for the outer tooltip (Tooltip Overhaul: pinning).
+     */
+    default void nestedTooltip(boolean begin) {}
+
+    /**
+     * Another mod shows its own comparison on the same key (Apotheosis): a short note for the log, or null.
+     *
+     * @param ourKey Statscope's compare key as saved in options.txt ("key.keyboard.left.shift")
+     */
+    @Nullable
+    default String compareConflict(String ourKey) {
+        return null;
+    }
+
     /** Attribute modifiers the item gives outside the vanilla slot groups (Curios slots). */
     default void attributeGroups(ItemStack stack, Player player, GroupSink sink) {}
 

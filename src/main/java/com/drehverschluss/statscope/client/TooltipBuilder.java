@@ -63,10 +63,21 @@ public final class TooltipBuilder {
         List<LineClassifier.Assignment> assigned = new LineClassifier(rules).classify(rest, new LineClassifier.Context(eq.template(), out.activeSources()));
         Set<String> usedRules = new HashSet<>();
         List<TooltipLine> original = new ArrayList<>(assigned.size());
+        String rangeName = out.activeSources().contains(AttributeReader.RANGE_SOURCE)
+            ? Texts.stripIcon(Component.translatable(AttributeReader.ATTACK_RANGE_KEY).getString()).strip() : null;
         for (LineClassifier.Assignment a : assigned) {
-            if (a.drop() == null || a.drop() == DropReason.REPLACED) usedRules.add(a.ruleId());
-            original.add(new TooltipLine(rest.get(a.index()), a.section(), a.origin(), a.source(), a.ruleId(), a.visibility(), a.index() + 1,
-                null, a.join(), a.order(), a.drop(), null));
+            DropReason drop = a.drop();
+            String rule = a.ruleId();
+            // Icon Leading Tooltip rewrites Better Combat's range line with the name as plain text (icon packs), so the key
+            // rule does not see Better Combat's key; Statscope's own attack range replaces it all the same
+            if (drop == null && rangeName != null && "attribute_base_value".equals(rule) && rest.get(a.index()).left().isPresent()
+                && Texts.stripIcon(rest.get(a.index()).left().get().getString()).strip().endsWith(" " + rangeName)) {
+                drop = DropReason.REPLACED;
+                rule = "bettercombat_attack_range";
+            }
+            if (drop == null || drop == DropReason.REPLACED) usedRules.add(rule);
+            original.add(new TooltipLine(rest.get(a.index()), a.section(), a.origin(), a.source(), rule, a.visibility(), a.index() + 1,
+                null, a.join(), a.order(), drop, null));
         }
 
         List<TooltipLine> lines = new ArrayList<>();

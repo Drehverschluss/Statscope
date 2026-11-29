@@ -87,7 +87,7 @@ public final class SpellEngineCompat implements CompatProvider {
             Component name = Component.translatable(SpellTooltip.spellTranslationKey(id));
             Component line = Component.translatable("statscope.spell." + kind, name).withStyle(Style.EMPTY.withColor(style.hybridColors().spell()));
             out.add(TooltipLine.data(line, SectionId.SPELLS, "spell_engine", "data:spells", Visibility.ALWAYS)
-                .withPayload(new Payload.Spell(kind, name, style.hybridColors().spell())));
+                .withPayload(new Payload.Spell(kind, name, style.hybridColors().spell())).withIdent(TooltipLine.Ident.of("spell:" + id, name)));
             List<Component> details = SpellTooltip.spellEntry(h, player, stack, true, 0);
             String plainName = name.getString().strip();
             for (int i = 0; i < details.size(); i++) {
@@ -114,14 +114,16 @@ public final class SpellEngineCompat implements CompatProvider {
         Component name = Component.translatable(EquipmentSet.translationKey(entry.get()))
             .withStyle(Style.EMPTY.withColor(style.hybridColors().setName()));
         out.add(TooltipLine.data(name.copy().append(Component.literal(" (" + worn.size() + "/" + total + ")")), SectionId.SET_BONUS, "spell_engine",
-            "data:set", Visibility.ALWAYS).withPayload(new Payload.SetBonus(name, worn.size(), total)));
+            "data:set", Visibility.ALWAYS).withPayload(new Payload.SetBonus(name, worn.size(), total))
+            .withIdent(TooltipLine.Ident.of("set:" + setId, name, worn.size())));
         for (EquipmentSet.Bonus bonus : def.bonuses()) {
             boolean active = worn.size() >= bonus.requiredPieceCount();
             for (Component body : bonusLines(EquipmentSetTooltip.bonusText(player, stack, bonus, active))) {
                 MutableComponent text = Component.literal("(" + bonus.requiredPieceCount() + ") ").append(body)
                     .withStyle(Style.EMPTY.withColor(active ? style.hybridColors().setActive() : style.hybridColors().setInactive()));
                 out.add(TooltipLine.data(text, SectionId.SET_BONUS, "spell_engine", "data:set_bonus", Visibility.ALWAYS).withOrder(10)
-                    .withPayload(new Payload.Paragraph(active ? "set_active" : "set_inactive", text, false, null)));
+                    .withPayload(new Payload.Paragraph(active ? "set_active" : "set_inactive", text, false, null))
+                    .withIdent(TooltipLine.Ident.of("set_bonus:" + setId + "#" + bonus.requiredPieceCount(), name, bonus.requiredPieceCount())));
             }
         }
         for (Holder<Item> item : def.items()) {

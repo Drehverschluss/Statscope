@@ -1,5 +1,6 @@
 package com.drehverschluss.statscope.core.rules;
 
+import com.drehverschluss.statscope.core.compare.CompareRules;
 import com.drehverschluss.statscope.core.enchant.EnchantRules;
 import com.drehverschluss.statscope.core.model.SectionId;
 import com.google.gson.JsonArray;
@@ -52,6 +53,7 @@ public final class RuleSet {
     private final List<LineRule> lineRules;
     private final List<LineRule> styleRules;
     private final EnchantRules enchantRules;
+    private final CompareRules compareRules;
 
     private RuleSet(Builder b) {
         this.apotheosisCategories = Map.copyOf(b.apotheosisCategories);
@@ -66,6 +68,12 @@ public final class RuleSet {
         this.lineRules = Collections.unmodifiableList(key);
         this.styleRules = Collections.unmodifiableList(style);
         this.enchantRules = new EnchantRules(Map.copyOf(b.enchantEffects), List.copyOf(b.enchantConditions.values()), Map.copyOf(b.enchantOverrides));
+        this.compareRules = new CompareRules(Map.copyOf(b.partners), Map.copyOf(b.polarity));
+    }
+
+    /** Comparison rules (phase 4, concept 6). */
+    public CompareRules compare() {
+        return compareRules;
     }
 
     /** Enchantment rules (concept 14.1). */
@@ -130,6 +138,8 @@ public final class RuleSet {
         private final Map<String, EnchantRules.Category> enchantEffects = new LinkedHashMap<>();
         private final Map<String, EnchantRules.ConditionRule> enchantConditions = new LinkedHashMap<>();
         private final Map<String, EnchantRules.Override> enchantOverrides = new LinkedHashMap<>();
+        private final Map<String, CompareRules.PartnerRule> partners = new LinkedHashMap<>();
+        private final Map<String, CompareRules.Polarity> polarity = new LinkedHashMap<>();
         private int files, errors;
 
         public int files() {
@@ -157,6 +167,7 @@ public final class RuleSet {
             if (o.has("core_stats")) coreStats(name, o.get("core_stats"), log);
             if (o.has("affix_sections")) affixSections(name, o.get("affix_sections"), log);
             if (o.has("line_rules")) lineRules(name, o.get("line_rules"), log);
+            if (o.has("compare")) compare(name, o.get("compare"), log);
             if (o.has("enchantment_effects")) {
                 stringMap(name, "enchantment_effects", o.get("enchantment_effects"), log, (k, v) ->
                     decode(name, "enchantment_effects." + k, EnchantRules.Category.CODEC, new com.google.gson.JsonPrimitive(v), log)
@@ -253,6 +264,29 @@ public final class RuleSet {
                     if (s == null) error(log, name, "affix_sections." + part + "." + k, "unknown section " + v);
                     else target.put(k, s);
                 });
+            }
+        }
+
+        private void compare(String name, JsonElement e, Consumer<String> log) {
+            if (!e.isJsonObject()) {
+                error(log, name, "compare", "not an object");
+                return;
+            }
+            JsonObject c = e.getAsJsonObject();
+            if (c.has("partners")) {
+                if (!c.get("partners").isJsonObject()) {
+                    error(log, name, "compare.partners", "not an object");
+                } else {
+                    for (Map.Entry<String, JsonElement> en : c.getAsJsonObject("partners").entrySet()) {
+                        decode(name, "compare.partners." + en.getKey(), CompareRules.PartnerRule.CODEC, en.getValue(), log)
+                            .ifPresent(r -> partners.put(en.getKey(), r));
+                    }
+                }
+            }
+            if (c.has("polarity")) {
+                stringMap(name, "compare.polarity", c.get("polarity"), log, (k, v) ->
+                    decode(name, "compare.polarity." + k, CompareRules.Polarity.CODEC, new com.google.gson.JsonPrimitive(v), log)
+                        .ifPresent(p -> polarity.put(k, p)));
             }
         }
 

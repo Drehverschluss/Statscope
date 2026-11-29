@@ -31,7 +31,7 @@
     { "id": "accessories_slot", "source": "accessories",
       "match": { "key_prefix": "accessories.slot.tooltip.", "scope": "tree" }, "section": "type", "order": 30, "block": {} },
     { "id": "accessories_attributes", "source": "accessories",
-      "match": { "key_prefix": "accessories.tooltip.attributes.", "scope": "tree" }, "section": "base", "block": {} },
+      "match": { "key_prefix": "accessories.tooltip.attributes.", "scope": "tree" }, "section": "base", "replaced_by": "curios:attributes", "block": {} },
     { "id": "better_advanced_tooltips", "source": "betteradvancedtooltips",
       "match": { "style": { "font": "betteradvancedtooltips:icons" } }, "section": "advanced" },
     { "id": "mod_name", "source": "minecraft",

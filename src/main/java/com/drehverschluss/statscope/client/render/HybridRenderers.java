@@ -64,25 +64,37 @@ public final class HybridRenderers {
             return x + el.indent();
         }
 
+        /** x of the first right-aligned cell: they end at the right edge of the layout. */
+        private int rightX(int x) {
+            int w = 0;
+            for (HybridElement.Cell c : el.right()) w += c.width();
+            return x + el.layout().width() - w;
+        }
+
         @Override
         public void renderText(Font font, int x, int y, Matrix4f matrix, MultiBufferSource.BufferSource buffer) {
             if (el.layout().failed()) return;
             try {
-                int cx = startX(x);
-                for (HybridElement.Cell c : el.cells()) {
-                    if (c.text() != null) {
-                        FormattedCharSequence seq = Language.getInstance().getVisualOrder(c.text());
-                        if (c.scale() == 1F) {
-                            font.drawInBatch(seq, cx, y + c.yOffset(), -1, true, matrix, buffer, Font.DisplayMode.NORMAL, 0, FULL_BRIGHT);
-                        } else {
-                            Matrix4f m = new Matrix4f(matrix).translate(cx, y + c.yOffset(), 0).scale(c.scale(), c.scale(), 1F);
-                            font.drawInBatch(seq, 0, 0, -1, true, m, buffer, Font.DisplayMode.NORMAL, 0, FULL_BRIGHT);
-                        }
-                    }
-                    cx += c.width();
-                }
+                texts(font, el.cells(), startX(x), y, matrix, buffer);
+                texts(font, el.right(), rightX(x), y, matrix, buffer);
             } catch (Throwable t) {
                 fail(el.layout(), "row text", t);
+            }
+        }
+
+        private static void texts(Font font, java.util.List<HybridElement.Cell> cells, int cx, int y, Matrix4f matrix, MultiBufferSource.BufferSource buffer) {
+            for (HybridElement.Cell c : cells) {
+                if (c.text() != null) {
+                    FormattedCharSequence seq = Language.getInstance().getVisualOrder(c.text());
+                    int tx = cx + (c.box() != 0 ? 2 : 0);
+                    if (c.scale() == 1F) {
+                        font.drawInBatch(seq, tx, y + c.yOffset(), -1, true, matrix, buffer, Font.DisplayMode.NORMAL, 0, FULL_BRIGHT);
+                    } else {
+                        Matrix4f m = new Matrix4f(matrix).translate(tx, y + c.yOffset(), 0).scale(c.scale(), c.scale(), 1F);
+                        font.drawInBatch(seq, 0, 0, -1, true, m, buffer, Font.DisplayMode.NORMAL, 0, FULL_BRIGHT);
+                    }
+                }
+                cx += c.width();
             }
         }
 
@@ -94,19 +106,31 @@ public final class HybridRenderers {
                     int ax = x + el.accentX();
                     g.fill(ax, y - 1, ax + 2, y + el.height() - 1, el.accentColor());
                 }
-                int cx = startX(x);
-                for (HybridElement.Cell c : el.cells()) {
-                    if (c.item() != null && !c.item().isEmpty()) {
-                        g.pose().pushPose();
-                        g.pose().translate(cx, y + c.yOffset(), 0);
-                        g.pose().scale(c.scale(), c.scale(), 1F);
-                        g.renderItem(c.item(), 0, 0);
-                        g.pose().popPose();
-                    }
-                    cx += c.width();
-                }
+                images(el.cells(), startX(x), y, g);
+                images(el.right(), rightX(x), y, g);
             } catch (Throwable t) {
                 fail(el.layout(), "row image", t);
+            }
+        }
+
+        private static void images(java.util.List<HybridElement.Cell> cells, int cx, int y, GuiGraphics g) {
+            for (HybridElement.Cell c : cells) {
+                if (c.item() != null && !c.item().isEmpty()) {
+                    g.pose().pushPose();
+                    g.pose().translate(cx, y + c.yOffset(), 0);
+                    g.pose().scale(c.scale(), c.scale(), 1F);
+                    g.renderItem(c.item(), 0, 0);
+                    g.pose().popPose();
+                }
+                if (c.box() != 0 && c.text() != null) {
+                    // thin frame around a badge ("new"): 1 px, the text sits 2 px inside
+                    int top = y + c.yOffset() - 1, bottom = y + c.yOffset() + Math.round(8 * c.scale()) + 1, right = cx + c.width() - 1;
+                    g.fill(cx, top, right, top + 1, c.box());
+                    g.fill(cx, bottom - 1, right, bottom, c.box());
+                    g.fill(cx, top, cx + 1, bottom, c.box());
+                    g.fill(right - 1, top, right, bottom, c.box());
+                }
+                cx += c.width();
             }
         }
     }

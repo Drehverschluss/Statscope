@@ -1,5 +1,7 @@
 package com.drehverschluss.statscope.core.view;
 
+import com.drehverschluss.statscope.core.compare.CompareResult;
+import com.drehverschluss.statscope.core.compare.CompareView;
 import com.drehverschluss.statscope.core.model.SectionId;
 import com.drehverschluss.statscope.core.model.TooltipLine;
 import com.drehverschluss.statscope.core.model.TooltipModel;
@@ -32,8 +34,13 @@ public final class TextView {
      *
      * @param keyHint    footer line with the key hint, or null
      * @param labels     test aid: section name in front of every section and rule id behind every line
+     * @param compare    comparison with the equipped item (phase 4), or null
      */
-    public record Options(boolean alt, boolean ctrl, boolean labels, @Nullable Component keyHint) {}
+    public record Options(boolean alt, boolean ctrl, boolean labels, @Nullable Component keyHint, @Nullable CompareView compare) {
+        public Options(boolean alt, boolean ctrl, boolean labels, @Nullable Component keyHint) {
+            this(alt, ctrl, labels, keyHint, null);
+        }
+    }
 
     private TextView() {}
 
@@ -45,13 +52,17 @@ public final class TextView {
             bySection.computeIfAbsent(l.section(), k -> new ArrayList<>()).add(l);
         }
         bySection.values().forEach(list -> list.sort(Comparator.comparingInt(TooltipLine::order)));
+        CompareView cv = opt.compare != null && opt.compare.mode() != CompareView.Mode.OFF ? opt.compare : null;
+        CompareResult cmp = cv != null ? cv.result() : null;
+        boolean all = cv != null && cv.allSections();
         List<Either<FormattedText, TooltipComponent>> out = new ArrayList<>();
         boolean first = true;
         for (StyleDef.SectionStyle ss : style.orderedSections()) {
             if (!ss.visible()) continue;
             List<TooltipLine> lines = bySection.getOrDefault(ss.id(), List.of());
             boolean hint = ss.id() == SectionId.FOOTER && opt.keyHint != null && style.footer().keyHint();
-            if (lines.isEmpty() && !hint) continue;
+            boolean cmpLines = ss.id() == SectionId.TYPE && cv != null || all && cmp != null && (cmp.lost().containsKey(ss.id()) || ss.id() == SectionId.SET_BONUS && !cmp.sets().isEmpty());
+            if (lines.isEmpty() && !hint && !cmpLines) continue;
             if (!first) separator(out, style);
             first = false;
             if (opt.labels || ss.heading()) {
@@ -61,7 +72,9 @@ public final class TextView {
                     : h.withStyle(Style.EMPTY.withColor(style.colors().heading()))));
             }
             if (ss.id() == SectionId.TYPE) lines = joinTypeLine(lines);
-            for (TooltipLine l : lines) add(out, l, style, opt.labels);
+            for (TooltipLine l : lines) add(out, l, style, opt.labels, cmp, all);
+            if (ss.id() == SectionId.TYPE) compareHeader(out, style, cv);
+            if (cmp != null && all) compareTail(out, ss.id(), style, cmp, opt.ctrl);
             if (hint) out.add(Either.left(opt.keyHint));
         }
         return out;
@@ -98,9 +111,12 @@ public final class TextView {
         return out;
     }
 
-    private static void add(List<Either<FormattedText, TooltipComponent>> out, TooltipLine l, StyleDef style, boolean labels) {
+    private static void add(List<Either<FormattedText, TooltipComponent>> out, TooltipLine l, StyleDef style, boolean labels,
+                            @Nullable CompareResult cmp, boolean all) {
         if (l.isText()) {
             Component t = l.text();
+            CompareResult.Mark mk = cmp != null && (all || l.section() == SectionId.CORE) ? cmp.markOf(l) : null;
+            if (mk != null) t = Component.empty().append(t).append(" ").append(markText(mk, style));
             if (labels) {
                 out.add(Either.left(Component.empty().append(t).append(Component.literal(" [" + l.ruleId() + "]")
                     .withStyle(Style.EMPTY.withColor(style.colors().debug())))));
@@ -111,6 +127,56 @@ public final class TextView {
             out.add(Either.right(l.content().right().orElseThrow()));
             if (labels) out.add(Either.left(Component.literal("  [" + l.ruleId() + "]").withStyle(Style.EMPTY.withColor(style.colors().debug()))));
         }
+    }
+
+    /** "▲ 0.30", "▼ 0.25" or "new" in the style colors. */
+    static Component markText(CompareResult.Mark mk, StyleDef style) {
+        StyleDef.Compare c = style.compare();
+        if (mk.change() == CompareResult.Change.NEW) return Component.translatable("statscope.compare.new").withStyle(Style.EMPTY.withColor(c.added()));
+        var col = mk.change() == CompareResult.Change.BETTER ? c.better() : mk.change() == CompareResult.Change.WORSE ? c.worse() : c.changed();
+        return Component.literal((mk.up() ? c.up() : c.down()) + " " + mk.amount()).withStyle(Style.EMPTY.withColor(col));
+    }
+
+    /** "vs. equipped: …" (or "Nothing comparable equipped"), notes, and in compact mode the counts. */
+    private static void compareHeader(List<Either<FormattedText, TooltipComponent>> out, StyleDef style, @Nullable CompareView cv) {
+        if (cv == null) return;
+        Style dim = Style.EMPTY.withColor(style.colors().dim());
+        if (cv.result() == null || cv.partnerName() == null) {
+            out.add(Either.left(Component.translatable("statscope.compare.nothing").withStyle(dim)));
+            return;
+        }
+        out.add(Either.left(Component.translatable(cv.replaced() ? "statscope.compare.vs" : "statscope.compare.vs_free", cv.partnerName()).withStyle(dim)));
+        for (Component n : cv.notes()) out.add(Either.left(Component.empty().append(n).withStyle(dim)));
+        if (cv.mode() == CompareView.Mode.COMPACT) {
+            CompareResult r = cv.result();
+            out.add(Either.left(Component.translatable("statscope.compare.sum.text", r.better(), r.worse(), r.added(), r.removed()).withStyle(dim)));
+        }
+    }
+
+    /** Lost entries of the section and, in the set section, the set of the equipped item that loses a piece. */
+    private static void compareTail(List<Either<FormattedText, TooltipComponent>> out, SectionId id, StyleDef style, CompareResult cmp, boolean ctrl) {
+        Style red = Style.EMPTY.withColor(style.compare().lost());
+        String down = style.compare().down();
+        if (id == SectionId.SET_BONUS) {
+            for (CompareResult.SetChange s : cmp.sets()) {
+                out.add(Either.left(Component.literal((s.ofHovered() ? style.compare().up() : down) + " " + s.name().getString() + " " + s.before() + "/" + s.total()
+                    + " → " + s.after() + "/" + s.total()).withStyle(s.ofHovered() ? Style.EMPTY.withColor(style.compare().better()) : red)));
+                for (TooltipLine b : s.lostBonus()) if (b.text() != null) out.add(Either.left(Component.literal("  ").append(b.text()).withStyle(red)));
+            }
+        }
+        List<CompareResult.Lost> lost = cmp.lost().get(id);
+        if (lost == null) return;
+        if (ctrl) {
+            for (CompareResult.Lost l : lost) out.add(Either.left(Component.literal(down + " ").append(l.line().text() != null ? l.line().text() : l.name()).withStyle(red)));
+            return;
+        }
+        MutableComponent names = Component.empty();
+        for (int i = 0; i < lost.size(); i++) {
+            if (i > 0) names.append(", ");
+            names.append(lost.get(i).name().getString());
+        }
+        out.add(Either.left((lost.size() == 1 ? Component.translatable("statscope.compare.lost.one", down, names)
+            : Component.translatable("statscope.compare.lost.many." + id.id(), down, lost.size(), names)).withStyle(red)));
     }
 
     private static void separator(List<Either<FormattedText, TooltipComponent>> out, StyleDef style) {

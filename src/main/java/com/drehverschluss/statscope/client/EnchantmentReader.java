@@ -152,7 +152,9 @@ public final class EnchantmentReader {
             MutableComponent line = Component.empty().append(full);
             if (value != null) line.append("  ").append(value);
             out.add(TooltipLine.data(line, SectionId.ENCHANTMENTS, "statscope", "data:enchantment", Visibility.ALWAYS)
-                .withPayload(new Payload.Enchant(sp.icon(), sp.rest(), value)));
+                .withPayload(new Payload.Enchant(sp.icon(), sp.rest(), value))
+                .withIdent(TooltipLine.Ident.of((h.is(EnchantmentTags.CURSE) ? "curse:" : "ench:")
+                    + h.unwrapKey().map(k -> k.location().toString()).orElse("?"), sp.rest(), level)));
             // info key: origin of the level, description, notes
             if (raised) {
                 MutableComponent o = Component.empty();
