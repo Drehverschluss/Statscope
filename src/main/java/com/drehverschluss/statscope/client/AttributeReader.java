@@ -355,7 +355,7 @@ public final class AttributeReader {
                     case GEM -> Component.literal(p.label() != null ? p.label().getString() : "?").withStyle(Style.EMPTY.withColor(ctx.style().hybridColors().breakdownGem()));
                     default -> Component.translatable("statscope.part.item").withStyle(dim);
                 };
-                String v = m.operation() == Operation.ADD_VALUE ? signed(m.amount()) : signed(m.amount() * 100) + "%";
+                String v = m.operation() == Operation.ADD_VALUE ? signed(m.amount()) : com.drehverschluss.statscope.core.compare.Numbers.signedPercent(m.amount() * 100) + "%";
                 info.append(Component.literal(" · ").withStyle(dim)).append(Component.translatable("statscope.breakdown", Component.literal(v).withStyle(dim), label));
             }
         }

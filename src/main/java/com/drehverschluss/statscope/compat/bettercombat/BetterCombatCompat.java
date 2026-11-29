@@ -81,7 +81,7 @@ public final class BetterCombatCompat implements CompatProvider {
     public void contribute(ItemStack stack, DataContext ctx, DataOutput out) {
         WeaponRange w = weaponRange(stack);
         if (w == null || !w.twoHanded()) return;
-        out.add(TooltipLine.data(Component.translatable("item.held.two_handed").withStyle(ChatFormatting.GRAY), SectionId.TYPE, "bettercombat",
+        out.add(TooltipLine.data(Component.translatable("statscope.two_handed").withStyle(ChatFormatting.GRAY), SectionId.TYPE, "bettercombat",
             "data:two_handed", Visibility.ALWAYS).withJoin(true));
         out.activate(TWO_HANDED);
     }

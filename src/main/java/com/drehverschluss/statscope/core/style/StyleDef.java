@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import net.minecraft.network.chat.TextColor;
@@ -28,7 +29,8 @@ import org.jetbrains.annotations.Nullable;
 public record StyleDef(int format, String name, List<SectionStyle> sections, CoreStats coreStats, Bullets bullets,
                        Legendary legendary, Separators separators, Sockets sockets, Colors colors, Footer footer,
                        String apotheosisRarityWord, String view, Layout layout, List<List<SectionId>> groups,
-                       TypeLine typeLine, HybridColors hybridColors, Compare compare) {
+                       TypeLine typeLine, HybridColors hybridColors, Compare compare, Spells spells, PropertyColors propertyColors,
+                       Map<String, SectionId> ruleSections) {
     public static final int FORMAT = 1;
     /** Drawn view with components (phase 3). */
     public static final String VIEW_HYBRID = "hybrid";
@@ -48,29 +50,54 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
         }, a -> a.name().toLowerCase(Locale.ROOT));
     }
 
-    /** Order (list order), visibility, alignment and an optional heading per section. */
-    public record SectionStyle(SectionId id, boolean visible, Align align, boolean heading) {
+    /**
+     * Order (list order), visibility, alignment and an optional heading per section.
+     *
+     * @param heading    a heading line above the section ("Affixes:"; core and base stats: the slot as the game writes it,
+     *                   "When in Main Hand:"); the base stats skip theirs if the core stats showed the same one (phase 5)
+     * @param headingKey own translation key of the heading instead of {@code statscope.heading.<id>}, or ""
+     * @param indent     the lines of the section start this many pixels further right (not the heading; phase 5)
+     * @param headingRule    a line of this rule becomes the heading (e.g. "enchantment_limit": "Enchantments 1/3:"),
+     *                       or "" (phase 5); without such a line the normal heading is shown
+     * @param headingRuleKey translation key of that heading, filled with the arguments of the line's own translation
+     *                       ("statscope.heading.enchantment_slots" = "Enchantments %s/%s:"); "" = the line's text
+     */
+    public record SectionStyle(SectionId id, boolean visible, Align align, boolean heading, String headingKey, int indent,
+                               String headingRule, String headingRuleKey) {
+        public SectionStyle(SectionId id, boolean visible, Align align, boolean heading) {
+            this(id, visible, align, heading, "", 0, "", "");
+        }
+
         public static final Codec<SectionStyle> CODEC = RecordCodecBuilder.create(i -> i.group(
             SectionId.CODEC.fieldOf("id").forGetter(SectionStyle::id),
             Codec.BOOL.optionalFieldOf("visible", true).forGetter(SectionStyle::visible),
             Align.CODEC.optionalFieldOf("align", Align.LEFT).forGetter(SectionStyle::align),
-            Codec.BOOL.optionalFieldOf("heading", false).forGetter(SectionStyle::heading)
+            Codec.BOOL.optionalFieldOf("heading", false).forGetter(SectionStyle::heading),
+            Codec.STRING.optionalFieldOf("heading_key", "").forGetter(SectionStyle::headingKey),
+            Codec.intRange(0, 32).optionalFieldOf("indent", 0).forGetter(SectionStyle::indent),
+            Codec.STRING.optionalFieldOf("heading_rule", "").forGetter(SectionStyle::headingRule),
+            Codec.STRING.optionalFieldOf("heading_rule_key", "").forGetter(SectionStyle::headingRuleKey)
         ).apply(i, SectionStyle::new));
     }
 
     /**
-     * Core stat display: "large" (first value big, the others in a small line below) or "line" (normal lines).
+     * Core stat display: "large" (first value big, the others in a small line below), "property" (one line per value as
+     * "Attack Damage: 24.77", name in {@code colors.property_name}, value in {@code colors.property_value} or "improved";
+     * phase 5) or "line" (normal attribute lines).
      *
      * @param scale size factor of the big number (1 to 3)
      * @param icons attribute icons in front of the core stats
+     * @param baseValues base stats with an unsigned value ("5 Attack Damage" on a tool, which has no core stats): "line"
+     *                   (as the game writes them) or "property" ("Attack Damage: 5"); signed values stay lines (phase 5)
      */
-    public record CoreStats(String display, boolean compareArrow, float scale, boolean icons) {
-        public static final CoreStats DEFAULT = new CoreStats("large", true, 1.5F, true);
+    public record CoreStats(String display, boolean compareArrow, float scale, boolean icons, String baseValues) {
+        public static final CoreStats DEFAULT = new CoreStats("large", true, 1.5F, true, "line");
         public static final Codec<CoreStats> CODEC = RecordCodecBuilder.create(i -> i.group(
             Codec.STRING.optionalFieldOf("display", DEFAULT.display).forGetter(CoreStats::display),
             Codec.BOOL.optionalFieldOf("compare_arrow", DEFAULT.compareArrow).forGetter(CoreStats::compareArrow),
             Codec.floatRange(1F, 3F).optionalFieldOf("scale", DEFAULT.scale).forGetter(CoreStats::scale),
-            Codec.BOOL.optionalFieldOf("icons", DEFAULT.icons).forGetter(CoreStats::icons)
+            Codec.BOOL.optionalFieldOf("icons", DEFAULT.icons).forGetter(CoreStats::icons),
+            Codec.STRING.optionalFieldOf("base_values", DEFAULT.baseValues).forGetter(CoreStats::baseValues)
         ).apply(i, CoreStats::new));
     }
 
@@ -96,12 +123,28 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
         ).apply(i, Bullets::new));
     }
 
-    /** Legendary power: "paragraph" (name, description below) or "line". */
-    public record Legendary(String display) {
-        public static final Legendary DEFAULT = new Legendary("paragraph");
+    /**
+     * Legendary power: "paragraph" (name, description below) or "line" (name, joiner and description in one wrapped
+     * paragraph).
+     *
+     * @param name   "always", or "ctrl": the affix name only with the info key (Apotheosis itself writes only the
+     *               description; phase 5)
+     * @param bullet in front of the description ("✦ "), or ""
+     * @param joiner between name and description in the "line" display
+     */
+    public record Legendary(String display, String name, String bullet, String joiner) {
+        public static final Legendary DEFAULT = new Legendary("paragraph", "always", "", " · ");
         public static final Codec<Legendary> CODEC = RecordCodecBuilder.create(i -> i.group(
-            Codec.STRING.optionalFieldOf("display", DEFAULT.display).forGetter(Legendary::display)
+            Codec.STRING.optionalFieldOf("display", DEFAULT.display).forGetter(Legendary::display),
+            Codec.STRING.optionalFieldOf("name", DEFAULT.name).forGetter(Legendary::name),
+            Codec.STRING.optionalFieldOf("bullet", DEFAULT.bullet).forGetter(Legendary::bullet),
+            Codec.STRING.optionalFieldOf("joiner", DEFAULT.joiner).forGetter(Legendary::joiner)
         ).apply(i, Legendary::new));
+
+        /** The name is shown (always, or with the info key held). */
+        public boolean nameShown(boolean ctrl) {
+            return !"ctrl".equals(name) || ctrl;
+        }
     }
 
     /**
@@ -119,18 +162,29 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
     }
 
     /**
-     * Socket display: "compact" (Statscope: filled sockets with gem picture and bonus, all empty ones in one line) or
-     * "apotheosis" (Apotheosis' own component).
+     * Socket display: "compact" (Statscope: filled sockets with gem picture and bonus, all empty ones in one line),
+     * "symbols" (one row of socket symbols, filled ones in the gem's color, then the bonuses; phase 5), "list" (one
+     * paragraph: the bonuses and "2 empty"; phase 5) or "apotheosis" (Apotheosis' own component). "symbols" and "list"
+     * use the same data lines as "compact".
      *
      * @param gemScale size of the gem picture (1 = 16 px)
+     * @param label    "Sockets: " in front of the symbols or the list
      */
-    public record Sockets(String display, float gemScale) {
+    public record Sockets(String display, float gemScale, boolean label) {
         public static final String COMPACT = "compact";
-        public static final Sockets DEFAULT = new Sockets("apotheosis", 0.5F);
+        public static final String SYMBOLS = "symbols";
+        public static final String LIST = "list";
+        public static final Sockets DEFAULT = new Sockets("apotheosis", 0.5F, false);
         public static final Codec<Sockets> CODEC = RecordCodecBuilder.create(i -> i.group(
             Codec.STRING.optionalFieldOf("display", DEFAULT.display).forGetter(Sockets::display),
-            Codec.floatRange(0.25F, 1F).optionalFieldOf("gem_scale", DEFAULT.gemScale).forGetter(Sockets::gemScale)
+            Codec.floatRange(0.25F, 1F).optionalFieldOf("gem_scale", DEFAULT.gemScale).forGetter(Sockets::gemScale),
+            Codec.BOOL.optionalFieldOf("label", DEFAULT.label).forGetter(Sockets::label)
         ).apply(i, Sockets::new));
+
+        /** Statscope builds the socket lines from the data (every display but "apotheosis"). */
+        public boolean fromData() {
+            return COMPACT.equals(display) || SYMBOLS.equals(display) || LIST.equals(display);
+        }
     }
 
     /** Text colors. */
@@ -158,18 +212,25 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
     /**
      * Footer: key hint ("[Alt] Abilities · [Ctrl] Info") and control hints of other mods (Quark "Right-Click to Equip").
      * Hybrid view: durability bar, the lines of {@code join_rules} joined into one small line below it, short key names.
+     *
+     * @param durabilityLabel "Durability: 2031 / 2031" instead of "2031 / 2031" (phase 5)
+     * @param small           the joined line in small type (else normal size; phase 5)
+     * @param modName         "line" (the mod name stays a line of its own) or "right" (right-aligned on the joined line; phase 5)
      */
     public record Footer(boolean keyHint, boolean controlHints, boolean durabilityBar, boolean shortKeyNames,
-                         List<String> joinRules, BarColors barColors) {
+                         List<String> joinRules, BarColors barColors, boolean durabilityLabel, boolean small, String modName) {
         public static final Footer DEFAULT = new Footer(true, true, true, true,
-            List.of("data:durability", "afterwear_integrity", "data:durability_bonus"), BarColors.DEFAULT);
+            List.of("data:durability", "afterwear_integrity", "data:durability_bonus"), BarColors.DEFAULT, false, true, "line");
         public static final Codec<Footer> CODEC = RecordCodecBuilder.create(i -> i.group(
             Codec.BOOL.optionalFieldOf("key_hint", DEFAULT.keyHint).forGetter(Footer::keyHint),
             Codec.BOOL.optionalFieldOf("control_hints", DEFAULT.controlHints).forGetter(Footer::controlHints),
             Codec.BOOL.optionalFieldOf("durability_bar", DEFAULT.durabilityBar).forGetter(Footer::durabilityBar),
             Codec.BOOL.optionalFieldOf("short_key_names", DEFAULT.shortKeyNames).forGetter(Footer::shortKeyNames),
             Codec.STRING.listOf().optionalFieldOf("join_rules", DEFAULT.joinRules).forGetter(Footer::joinRules),
-            BarColors.CODEC.optionalFieldOf("bar_colors", DEFAULT.barColors).forGetter(Footer::barColors)
+            BarColors.CODEC.optionalFieldOf("bar_colors", DEFAULT.barColors).forGetter(Footer::barColors),
+            Codec.BOOL.optionalFieldOf("durability_label", DEFAULT.durabilityLabel).forGetter(Footer::durabilityLabel),
+            Codec.BOOL.optionalFieldOf("small", DEFAULT.small).forGetter(Footer::small),
+            Codec.STRING.optionalFieldOf("mod_name", DEFAULT.modName).forGetter(Footer::modName)
         ).apply(i, Footer::new));
     }
 
@@ -228,14 +289,39 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
      * @param stripRarityBrackets "[Legendary]" becomes "Legendary"
      * @param itemKind            item kind after the tier ("Legendary Claymore"), concept 3.4
      * @param statusRules         rule ids of the lines joined into the small status line ("Power Level 9 · Enchantments 1/5")
+     * @param status              where the status lines go (phase 5): "below" (one small line under the type line),
+     *                            "right" (small, right-aligned on the type line), "inline" (joined into the type line) or
+     *                            "lines" (one line each, "Power Level: 9" as a property)
+     * @param slot                the slot in the type line ("· Main Hand"); false when a heading names it (phase 5)
+     * @param slotRules           lines that only name the slot ("Slot: Ring"); with {@code slot: false} they are hidden
+     *                            while a heading of the core or base stats names the slot
      */
-    public record TypeLine(boolean stripRarityBrackets, boolean itemKind, List<String> statusRules) {
-        public static final TypeLine DEFAULT = new TypeLine(true, true, List.of("dungeon_difficulty_power_level", "enchantment_limit"));
+    public record TypeLine(boolean stripRarityBrackets, boolean itemKind, List<String> statusRules, String status, boolean slot,
+                           List<String> slotRules) {
+        public static final TypeLine DEFAULT = new TypeLine(true, true, List.of("dungeon_difficulty_power_level", "enchantment_limit"), "below",
+            true, List.of("curios_slot", "accessories_slot"));
         public static final Codec<TypeLine> CODEC = RecordCodecBuilder.create(i -> i.group(
             Codec.BOOL.optionalFieldOf("strip_rarity_brackets", DEFAULT.stripRarityBrackets).forGetter(TypeLine::stripRarityBrackets),
             Codec.BOOL.optionalFieldOf("item_kind", DEFAULT.itemKind).forGetter(TypeLine::itemKind),
-            Codec.STRING.listOf().optionalFieldOf("status_rules", DEFAULT.statusRules).forGetter(TypeLine::statusRules)
+            Codec.STRING.listOf().optionalFieldOf("status_rules", DEFAULT.statusRules).forGetter(TypeLine::statusRules),
+            Codec.STRING.optionalFieldOf("status", DEFAULT.status).forGetter(TypeLine::status),
+            Codec.BOOL.optionalFieldOf("slot", DEFAULT.slot).forGetter(TypeLine::slot),
+            Codec.STRING.listOf().optionalFieldOf("slot_rules", DEFAULT.slotRules).forGetter(TypeLine::slotRules)
         ).apply(i, TypeLine::new));
+    }
+
+    /**
+     * Spells (phase 5).
+     *
+     * @param labelKey translation key prefix of the spell line: the key is {@code <label_key>.<kind>} with the kinds
+     *                 active, passive and modifier ("statscope.spell" → "Spell: Flurry", "statscope.spell.skill" →
+     *                 "Skill: Flurry"); a missing key falls back to {@code statscope.spell.<kind>}
+     */
+    public record Spells(String labelKey) {
+        public static final Spells DEFAULT = new Spells("statscope.spell");
+        public static final Codec<Spells> CODEC = RecordCodecBuilder.create(i -> i.group(
+            Codec.STRING.optionalFieldOf("label_key", DEFAULT.labelKey).forGetter(Spells::labelKey)
+        ).apply(i, Spells::new));
     }
 
     /**
@@ -279,6 +365,21 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
     }
 
     /**
+     * Colors of property lines (phase 5); read from the same {@code "colors"} object as {@link Colors}.
+     *
+     * @param name  name of a property line ("Attack Damage: "; core stats as "property", status lines as "lines", the
+     *              socket label)
+     * @param value its value when it is not improved
+     */
+    public record PropertyColors(TextColor name, TextColor value) {
+        public static final PropertyColors DEFAULT = new PropertyColors(TextColor.fromRgb(0x7F7F7F), TextColor.fromRgb(0xF0F0F0));
+        public static final Codec<PropertyColors> CODEC = RecordCodecBuilder.create(i -> i.group(
+            TextColor.CODEC.optionalFieldOf("property_name", DEFAULT.name).forGetter(PropertyColors::name),
+            TextColor.CODEC.optionalFieldOf("property_value", DEFAULT.value).forGetter(PropertyColors::value)
+        ).apply(i, PropertyColors::new));
+    }
+
+    /**
      * Markers of the comparison with the equipped item (phase 4): colors and glyphs.
      *
      * @param better   difference that is better ("▲ 0.30")
@@ -289,11 +390,14 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
      * @param up       glyph for a higher value
      * @param down     glyph for a lower value
      * @param newBadge draw "new" in a small frame (hybrid view)
+     * @param glyphGap a space between the glyph and the number ("▲ 0.30"; false: "+0.30", phase 5)
+     * @param align    the collapsed "lost" lines and the set swap: "left" (default) or "section" (aligned like their
+     *                 section, e.g. centered; phase 5)
      */
     public record Compare(TextColor better, TextColor worse, TextColor added, TextColor lost, TextColor changed, String up, String down,
-                          boolean newBadge) {
+                          boolean newBadge, boolean glyphGap, String align) {
         public static final Compare DEFAULT = new Compare(TextColor.fromRgb(0x7BC96F), TextColor.fromRgb(0xE8706A), TextColor.fromRgb(0x7BC96F),
-            TextColor.fromRgb(0xE8706A), TextColor.fromRgb(0xBDB4C7), "▲", "▼", true);
+            TextColor.fromRgb(0xE8706A), TextColor.fromRgb(0xBDB4C7), "▲", "▼", true, true, "left");
         public static final Codec<Compare> CODEC = RecordCodecBuilder.create(i -> i.group(
             TextColor.CODEC.optionalFieldOf("better", DEFAULT.better).forGetter(Compare::better),
             TextColor.CODEC.optionalFieldOf("worse", DEFAULT.worse).forGetter(Compare::worse),
@@ -302,7 +406,9 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
             TextColor.CODEC.optionalFieldOf("changed", DEFAULT.changed).forGetter(Compare::changed),
             Codec.STRING.optionalFieldOf("up", DEFAULT.up).forGetter(Compare::up),
             Codec.STRING.optionalFieldOf("down", DEFAULT.down).forGetter(Compare::down),
-            Codec.BOOL.optionalFieldOf("new_badge", DEFAULT.newBadge).forGetter(Compare::newBadge)
+            Codec.BOOL.optionalFieldOf("new_badge", DEFAULT.newBadge).forGetter(Compare::newBadge),
+            Codec.BOOL.optionalFieldOf("glyph_gap", DEFAULT.glyphGap).forGetter(Compare::glyphGap),
+            Codec.STRING.optionalFieldOf("align", DEFAULT.align).forGetter(Compare::align)
         ).apply(i, Compare::new));
     }
 
@@ -319,7 +425,7 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
     public static final List<SectionId> DEFAULT_ORDER = List.of(SectionId.values());
     public static final StyleDef DEFAULT = new StyleDef(FORMAT, "Default", defaultSections(), CoreStats.DEFAULT, Bullets.DEFAULT,
         Legendary.DEFAULT, Separators.DEFAULT, Sockets.DEFAULT, Colors.DEFAULT, Footer.DEFAULT, "never", VIEW_HYBRID,
-        Layout.DEFAULT, DEFAULT_GROUPS, TypeLine.DEFAULT, HybridColors.DEFAULT, Compare.DEFAULT);
+        Layout.DEFAULT, DEFAULT_GROUPS, TypeLine.DEFAULT, HybridColors.DEFAULT, Compare.DEFAULT, Spells.DEFAULT, PropertyColors.DEFAULT, Map.of());
 
     public boolean hybrid() {
         return VIEW_HYBRID.equals(view);
@@ -328,7 +434,20 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
     /** The same style with another view (fallback to the text view). */
     public StyleDef withView(String v) {
         return new StyleDef(format, name, sections, coreStats, bullets, legendary, separators, sockets, colors, footer,
-            apotheosisRarityWord, v, layout, groups, typeLine, hybridColors, compare);
+            apotheosisRarityWord, v, layout, groups, typeLine, hybridColors, compare, spells, propertyColors, ruleSections);
+    }
+
+    /**
+     * Section a line is shown in: the style can move the lines of a rule to another section ({@code "rule_sections":
+     * {"enchantment_limit": "footer"}}, phase 5). The power level factor (info key) goes with the power level line.
+     */
+    public SectionId sectionOf(com.drehverschluss.statscope.core.model.TooltipLine l) {
+        if (ruleSections.isEmpty()) return l.section();
+        SectionId s = ruleSections.get(l.ruleId());
+        if (s == null && l.payload() instanceof com.drehverschluss.statscope.core.model.Payload.Paragraph p && p.kind().equals("power_factor")) {
+            s = ruleSections.get("dungeon_difficulty_power_level");
+        }
+        return s != null ? s : l.section();
     }
 
     /** Index of the group a section belongs to; unlisted sections get their own group behind the listed ones. */
@@ -410,7 +529,10 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
             groups(file, o, log),
             field(file, o, "type_line", TypeLine.CODEC, TypeLine.DEFAULT, log),
             field(file, o, "colors", HybridColors.CODEC, HybridColors.DEFAULT, log),
-            field(file, o, "compare", Compare.CODEC, Compare.DEFAULT, log));
+            field(file, o, "compare", Compare.CODEC, Compare.DEFAULT, log),
+            field(file, o, "spells", Spells.CODEC, Spells.DEFAULT, log),
+            field(file, o, "colors", PropertyColors.CODEC, PropertyColors.DEFAULT, log),
+            field(file, o, "rule_sections", Codec.unboundedMap(Codec.STRING, SectionId.CODEC), Map.of(), log));
     }
 
     private static String view(String file, JsonObject o, Consumer<String> log) {

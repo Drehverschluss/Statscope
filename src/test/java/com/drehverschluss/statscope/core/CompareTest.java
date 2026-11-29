@@ -110,7 +110,8 @@ class CompareTest {
         assertEquals("38", Numbers.difference(Numbers.first("+70%"), Numbers.first("+32%")));
         assertEquals("0.30", Numbers.difference(Numbers.first("24.77"), Numbers.first("24.47")));
         assertEquals("0.25", Numbers.difference(Numbers.first("4.25"), Numbers.first("4.5")));
-        assertEquals("3.0", Numbers.difference(Numbers.first("+19.5%"), Numbers.first("+16.5%")));
+        assertEquals("3", Numbers.difference(Numbers.first("+19.5%"), Numbers.first("+16.5%")), "percent: whole numbers without decimals");
+        assertEquals("16.7", Numbers.difference(Numbers.first("+66.67%"), Numbers.first("+50%")), "percent: at most one decimal");
         assertNull(Numbers.difference(Numbers.first("30.7"), Numbers.first("30.70")), "same shown value: no marker");
         assertEquals(-46, Numbers.first("-46% Gravity").value(), 1e-9);
         assertEquals("Attacks have a # chance to hit # enemies", Numbers.template("Attacks have a 55% chance to hit 5 enemies"));
@@ -143,8 +144,9 @@ class CompareTest {
         assertEquals(Change.NEW, r.marks().get("affix_stat:apotheosis:melee/attribute/arcane|spell_power:arcane|add_value").change());
         assertEquals(Change.NEW, r.marks().get("affix:apotheosis:melee/mob_effect/bleeding").change());
         CompareResult.Mark sharp = r.marks().get("ench:minecraft:sharpness");
-        assertEquals("2", sharp.amount(), "enchantments: level difference");
+        assertEquals("1", sharp.amount(), "enchantments: difference of the number (+3 against +2), not of the level");
         assertEquals(Change.BETTER, sharp.change());
+        assertEquals("Sharpness III (+2 Attack Damage)", sharp.equipped().getString(), "info key: what the equipped item has");
 
         assertEquals(1, r.lost().get(SectionId.AFFIXES).size());
         assertEquals("+20% Overheal", r.lost().get(SectionId.AFFIXES).get(0).name().getString());

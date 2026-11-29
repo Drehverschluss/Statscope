@@ -55,6 +55,16 @@ public final class RulesLoader {
         return styles.containsKey(StatscopeConfig.STYLE.get()) ? StatscopeConfig.STYLE.get() : "hybrid";
     }
 
+    /** Ids of all loaded styles in the order of the style switch key (phase 5). */
+    public static List<String> styleIds() {
+        return com.drehverschluss.statscope.core.style.StyleOrder.order(styles.keySet());
+    }
+
+    /** The style with this id, or null. */
+    public static StyleDef style(String id) {
+        return styles.get(id);
+    }
+
     public static String summary() {
         return summary;
     }

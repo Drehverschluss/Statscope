@@ -86,7 +86,13 @@ public final class SideBySide {
             ItemStack st = p.stack();
             List<Component> lines = Screen.getTooltipFromItem(mc, st);
             Optional<TooltipComponent> image = st.getTooltipImage();
-            List<ClientTooltipComponent> comps = ClientHooks.gatherTooltipComponents(st, lines, image, 0, sw, sh, font);
+            List<ClientTooltipComponent> comps;
+            drawing = true; // measured like it is drawn: without the key hint
+            try {
+                comps = ClientHooks.gatherTooltipComponents(st, lines, image, 0, sw, sh, font);
+            } finally {
+                drawing = false;
+            }
             int w = 0, h = 0;
             for (ClientTooltipComponent c : comps) {
                 w = Math.max(w, c.getWidth(font));
@@ -166,6 +172,11 @@ public final class SideBySide {
         if (failed) return;
         failed = true;
         Statscope.LOGGER.error("Statscope: drawing the equipped tooltip next to the hovered one failed: {}", t.toString(), t);
+    }
+
+    /** True while the tooltip of an equipped item is drawn next to the hovered one. */
+    static boolean isDrawing() {
+        return drawing;
     }
 
     /** The mode in effect for the hovered tooltip. */

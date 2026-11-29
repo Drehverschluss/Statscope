@@ -1,6 +1,7 @@
 package com.drehverschluss.statscope.core.view;
 
 import com.drehverschluss.statscope.core.compare.CompareResult;
+import com.drehverschluss.statscope.core.compare.CompareText;
 import com.drehverschluss.statscope.core.compare.CompareView;
 import com.drehverschluss.statscope.core.model.SectionId;
 import com.drehverschluss.statscope.core.model.TooltipLine;
@@ -35,10 +36,16 @@ public final class TextView {
      * @param keyHint    footer line with the key hint, or null
      * @param labels     test aid: section name in front of every section and rule id behind every line
      * @param compare    comparison with the equipped item (phase 4), or null
+     * @param debug      debug key held: rule data for the extra lines (phase 5), or null
      */
-    public record Options(boolean alt, boolean ctrl, boolean labels, @Nullable Component keyHint, @Nullable CompareView compare) {
+    public record Options(boolean alt, boolean ctrl, boolean labels, @Nullable Component keyHint, @Nullable CompareView compare,
+                          @Nullable DebugInfo debug) {
         public Options(boolean alt, boolean ctrl, boolean labels, @Nullable Component keyHint) {
-            this(alt, ctrl, labels, keyHint, null);
+            this(alt, ctrl, labels, keyHint, null, null);
+        }
+
+        public Options(boolean alt, boolean ctrl, boolean labels, @Nullable Component keyHint, @Nullable CompareView compare) {
+            this(alt, ctrl, labels, keyHint, compare, null);
         }
     }
 
@@ -49,7 +56,10 @@ public final class TextView {
         for (TooltipLine l : model.lines()) {
             if (l.drop() != null || !l.visibility().shown(opt.alt, opt.ctrl)) continue;
             if (!style.footer().controlHints() && l.ruleId().startsWith(CONTROL_HINT_PREFIX)) continue;
-            bySection.computeIfAbsent(l.section(), k -> new ArrayList<>()).add(l);
+            // the name of a legendary power only with the info key, if the style says so (phase 5)
+            if (l.payload() instanceof com.drehverschluss.statscope.core.model.Payload.Paragraph p && p.kind().equals("legendary_name")
+                && !style.legendary().nameShown(opt.ctrl)) continue;
+            bySection.computeIfAbsent(style.sectionOf(l), k -> new ArrayList<>()).add(l);
         }
         bySection.values().forEach(list -> list.sort(Comparator.comparingInt(TooltipLine::order)));
         CompareView cv = opt.compare != null && opt.compare.mode() != CompareView.Mode.OFF ? opt.compare : null;
@@ -65,17 +75,36 @@ public final class TextView {
             if (lines.isEmpty() && !hint && !cmpLines) continue;
             if (!first) separator(out, style);
             first = false;
-            if (opt.labels || ss.heading()) {
+            if (opt.labels) {
                 MutableComponent h = Component.translatable(ss.id().langKey());
-                out.add(Either.left(opt.labels
-                    ? Component.literal("[").append(h).append("]").withStyle(Style.EMPTY.withColor(style.colors().debug()))
-                    : h.withStyle(Style.EMPTY.withColor(style.colors().heading()))));
+                out.add(Either.left(Component.literal("[").append(h).append("]").withStyle(Style.EMPTY.withColor(style.colors().debug()))));
+            } else if (ss.heading()) {
+                out.add(Either.left(Component.empty().append(Headings.text(ss, lines)).withStyle(Style.EMPTY.withColor(style.colors().heading()))));
             }
+            List<TooltipLine> raw = lines;
             if (ss.id() == SectionId.TYPE) lines = joinTypeLine(lines);
-            for (TooltipLine l : lines) add(out, l, style, opt.labels, cmp, all);
+            for (TooltipLine l : lines) {
+                add(out, l, style, opt.labels, cmp, all);
+                // the equipped enchantment with the info key ("equipped: Sharpness V (+3 Attack Damage)", phase 5)
+                CompareResult.Mark mk = opt.ctrl && cmp != null && all ? cmp.markOf(l) : null;
+                if (mk != null && mk.equipped() != null) {
+                    out.add(Either.left(Component.literal("   ").append(CompareText.equipped(mk.equipped(), Style.EMPTY.withColor(style.colors().dim())))));
+                }
+            }
             if (ss.id() == SectionId.TYPE) compareHeader(out, style, cv);
             if (cmp != null && all) compareTail(out, ss.id(), style, cmp, opt.ctrl);
             if (hint) out.add(Either.left(opt.keyHint));
+            if (opt.debug != null && !raw.isEmpty()) {
+                out.add(Either.left(DebugInfo.sectionHeader(ss.id(), style.colors().debug())));
+                for (TooltipLine l : raw) out.add(Either.left(Component.literal("  ").append(DebugInfo.entry(l, opt.debug, style.colors().debug(), style.colors().hint()))));
+            }
+        }
+        if (opt.debug != null) {
+            List<Component> dropped = DebugInfo.dropped(model, opt.debug, style.colors().debug(), style.colors().hint());
+            if (!dropped.isEmpty()) {
+                out.add(Either.left(DebugInfo.droppedHeader(dropped.size(), style.colors().debug())));
+                for (Component c : dropped) out.add(Either.left(Component.literal("  ").append(c)));
+            }
         }
         return out;
     }
@@ -131,10 +160,7 @@ public final class TextView {
 
     /** "▲ 0.30", "▼ 0.25" or "new" in the style colors. */
     static Component markText(CompareResult.Mark mk, StyleDef style) {
-        StyleDef.Compare c = style.compare();
-        if (mk.change() == CompareResult.Change.NEW) return Component.translatable("statscope.compare.new").withStyle(Style.EMPTY.withColor(c.added()));
-        var col = mk.change() == CompareResult.Change.BETTER ? c.better() : mk.change() == CompareResult.Change.WORSE ? c.worse() : c.changed();
-        return Component.literal((mk.up() ? c.up() : c.down()) + " " + mk.amount()).withStyle(Style.EMPTY.withColor(col));
+        return CompareText.mark(mk, style.compare());
     }
 
     /** "vs. equipped: …" (or "Nothing comparable equipped"), notes, and in compact mode the counts. */
@@ -147,9 +173,8 @@ public final class TextView {
         }
         out.add(Either.left(Component.translatable(cv.replaced() ? "statscope.compare.vs" : "statscope.compare.vs_free", cv.partnerName()).withStyle(dim)));
         for (Component n : cv.notes()) out.add(Either.left(Component.empty().append(n).withStyle(dim)));
-        if (cv.mode() == CompareView.Mode.COMPACT) {
-            CompareResult r = cv.result();
-            out.add(Either.left(Component.translatable("statscope.compare.sum.text", r.better(), r.worse(), r.added(), r.removed()).withStyle(dim)));
+        if (cv.mode() == CompareView.Mode.COMPACT || cv.result().isEmpty()) {
+            out.add(Either.left(Component.empty().append(CompareText.summary(cv.result(), style.compare(), dim, false))));
         }
     }
 

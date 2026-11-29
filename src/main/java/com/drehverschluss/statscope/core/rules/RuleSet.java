@@ -52,6 +52,9 @@ public final class RuleSet {
     private final Map<String, SectionId> affixTypeSections;
     private final List<LineRule> lineRules;
     private final List<LineRule> styleRules;
+    /** Line rules by id, and the file each one comes from (debug key, phase 5). */
+    private final Map<String, LineRule> rulesById;
+    private final Map<String, String> ruleFiles;
     private final EnchantRules enchantRules;
     private final CompareRules compareRules;
 
@@ -67,6 +70,8 @@ public final class RuleSet {
         for (LineRule r : b.lineRules.values()) (r.match().isStyleOnly() ? style : key).add(r);
         this.lineRules = Collections.unmodifiableList(key);
         this.styleRules = Collections.unmodifiableList(style);
+        this.rulesById = Map.copyOf(b.lineRules);
+        this.ruleFiles = Map.copyOf(b.ruleFiles);
         this.enchantRules = new EnchantRules(Map.copyOf(b.enchantEffects), List.copyOf(b.enchantConditions.values()), Map.copyOf(b.enchantOverrides));
         this.compareRules = new CompareRules(Map.copyOf(b.partners), Map.copyOf(b.polarity));
     }
@@ -116,6 +121,18 @@ public final class RuleSet {
     }
 
     /** Style-only rules (checked after keys and blocks). */
+    /** The line rule with this id, or null. */
+    @Nullable
+    public LineRule rule(String id) {
+        return rulesById.get(id);
+    }
+
+    /** File the line rule with this id comes from (resource location or "config/statscope/rules/…"), or null. */
+    @Nullable
+    public String fileOf(String id) {
+        return ruleFiles.get(id);
+    }
+
     public List<LineRule> styleRules() {
         return styleRules;
     }
@@ -135,6 +152,7 @@ public final class RuleSet {
         private final Map<String, SectionId> codecSections = new LinkedHashMap<>();
         private final Map<String, SectionId> affixTypeSections = new LinkedHashMap<>();
         private final Map<String, LineRule> lineRules = new LinkedHashMap<>();
+        private final Map<String, String> ruleFiles = new java.util.HashMap<>();
         private final Map<String, EnchantRules.Category> enchantEffects = new LinkedHashMap<>();
         private final Map<String, EnchantRules.ConditionRule> enchantConditions = new LinkedHashMap<>();
         private final Map<String, EnchantRules.Override> enchantOverrides = new LinkedHashMap<>();
@@ -293,7 +311,11 @@ public final class RuleSet {
         private void lineRules(String name, JsonElement e, Consumer<String> log) {
             forEach(name, "line_rules", e, log, (path, el) -> decode(name, path, LineRule.CODEC, el, log).ifPresent(r -> {
                 lineRules.remove(r.id());
-                if (!r.disabled()) lineRules.put(r.id(), r);
+                ruleFiles.remove(r.id());
+                if (!r.disabled()) {
+                    lineRules.put(r.id(), r);
+                    ruleFiles.put(r.id(), name);
+                }
             }));
         }
 

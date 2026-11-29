@@ -144,7 +144,7 @@ public final class ApotheosisCompat implements CompatProvider {
         AttributeTooltipContext actx = AttributeTooltipContext.of(ctx.player(), ctx.tooltipContext(), ctx.flag());
         StyleDef style = ctx.style();
         affixes(stack, ctx, actx, style, out);
-        if (StyleDef.Sockets.COMPACT.equals(style.sockets().display())) sockets(stack, actx, style, out);
+        if (style.sockets().fromData()) sockets(stack, actx, style, out);
         Float bonus = stack.get(Apoth.Components.DURABILITY_BONUS);
         if (bonus != null && bonus > 0) {
             // same number as Apotheosis' own line, own wording for the footer

@@ -1,5 +1,6 @@
 package com.drehverschluss.statscope.client;
 
+import com.drehverschluss.statscope.core.compare.Numbers;
 import com.drehverschluss.statscope.core.data.CompatProvider;
 import com.drehverschluss.statscope.core.data.DataContext;
 import com.drehverschluss.statscope.core.data.DataOutput;
@@ -254,7 +255,7 @@ public final class EnchantmentReader {
                 }
             }
             case "multiply" -> {
-                String pct = signed((v - 1F) * 100F);
+                String pct = Numbers.signedPercent((v - 1F) * 100F);
                 n = cond != null ? Component.translatable("statscope.enchantment.damage_percent_against", pct, cond)
                     : Component.translatable("statscope.enchantment.damage_percent", pct);
             }
@@ -291,7 +292,7 @@ public final class EnchantmentReader {
         if (!e.type().equals("add")) return null;
         Float v = LevelValues.eval(e.value(), level);
         if (v == null) return null;
-        String pct = fmt(reduction(v) * 100F);
+        String pct = Numbers.percent(reduction(v) * 100F);
         Component cond = condition(e);
         if (cond == null && !e.cond().countable()) return null;
         return cond != null ? Component.translatable("statscope.enchantment.protection_against", fmt(v), pct, cond)
@@ -307,7 +308,7 @@ public final class EnchantmentReader {
         float max = reduction(10000F);
         int cap = 1;
         while (cap < 1000 && reduction(cap) < max - 1e-6F) cap++;
-        return Component.translatable("statscope.enchantment.note.protection", fmt(reduction(1F) * 100F), fmt(max * 100F), cap);
+        return Component.translatable("statscope.enchantment.note.protection", Numbers.percent(reduction(1F) * 100F), Numbers.percent(max * 100F), cap);
     }
 
     @Nullable
@@ -317,7 +318,7 @@ public final class EnchantmentReader {
         Component n = null;
         switch (comp) {
             case "item_damage" -> {
-                if (e.type().equals("remove_binomial") && v != null) n = Component.translatable("statscope.enchantment.unbreaking", fmt(v * 100F));
+                if (e.type().equals("remove_binomial") && v != null) n = Component.translatable("statscope.enchantment.unbreaking", Numbers.percent(v * 100F));
             }
             case "knockback" -> {
                 if (e.type().equals("add") && v != null) n = Component.translatable("statscope.enchantment.knockback", signed(v));
@@ -333,7 +334,7 @@ public final class EnchantmentReader {
                 if (e.type().equals("ignite") && v != null) n = Component.translatable("statscope.enchantment.ignite", fmt(v));
             }
             case "armor_effectiveness" -> {
-                if (e.type().equals("add") && v != null) n = Component.translatable("statscope.enchantment.breach", fmt(-v * 100F));
+                if (e.type().equals("add") && v != null) n = Component.translatable("statscope.enchantment.breach", Numbers.percent(-v * 100F));
             }
             case "smash_damage_per_fallen_block" -> {
                 if (e.type().equals("add") && v != null) n = Component.translatable("statscope.enchantment.density", signed(v));
@@ -363,7 +364,7 @@ public final class EnchantmentReader {
                 if (e.type().equals("add") && v != null) n = Component.translatable("statscope.enchantment.luck", signed(v));
             }
             case "equipment_drops" -> {
-                if (e.type().equals("add") && v != null) n = Component.translatable("statscope.enchantment.equipment_drops", signed(v * 100F));
+                if (e.type().equals("add") && v != null) n = Component.translatable("statscope.enchantment.equipment_drops", Numbers.signedPercent(v * 100F));
             }
             default -> {
             }
@@ -378,7 +379,7 @@ public final class EnchantmentReader {
         if (e.cond().chance() == null) return n;
         Float c = LevelValues.eval(e.cond().chance(), level);
         if (c == null || c >= 1F) return n;
-        return Component.translatable("statscope.enchantment.chance", fmt(Math.max(0F, c) * 100F), n);
+        return Component.translatable("statscope.enchantment.chance", Numbers.percent(Math.max(0F, c) * 100F), n);
     }
 
     /** Text of a target/surroundings condition ("undead"), "conditional" for unknown ones, null if the number counts. */

@@ -9,6 +9,8 @@ public final class StatscopeConfig {
     public static final ModConfigSpec SPEC;
     public static final ModConfigSpec.BooleanValue ENABLED;
     public static final ModConfigSpec.ConfigValue<String> STYLE;
+    public static final ModConfigSpec.BooleanValue STYLE_PLAYER_SWITCH;
+    public static final ModConfigSpec.BooleanValue DEBUG_KEY;
     public static final ModConfigSpec.BooleanValue KEY_HINT;
     public static final ModConfigSpec.BooleanValue SHOW_SECTION_LABELS;
     public static final ModConfigSpec.ConfigValue<String> COMPARE_MODE;
@@ -20,14 +22,22 @@ public final class StatscopeConfig {
         ENABLED = b.comment("Rebuild the tooltips of equipment into sections. When false, every tooltip stays as it is.")
             .define("enabled", true);
         STYLE = b.comment("Active style: the file name (without .json) of a style in assets/<namespace>/statscope/styles/",
-                "or config/statscope/styles/. Built in: hybrid.")
+                "or config/statscope/styles/. Built in: hybrid, diablo, poe, vanilla_plus.")
             .define("style", "hybrid");
+        STYLE_PLAYER_SWITCH = b.comment("Players may switch the style with the \"Tooltip: style\" key (not bound by default).",
+                "It cycles through every loaded style, your own ones in config/statscope/styles/ included.",
+                "Pack makers who want a fixed style set this to false.")
+            .define("playerCanSwitchStyle", true);
         KEY_HINT = b.comment("Show the key hint ([Alt] Abilities · [Ctrl] Info) at the bottom of the tooltip.",
                 "The style file can hide it as well.")
             .define("keyHint", true);
         SHOW_SECTION_LABELS = b.comment("Test aid: show the section name in front of every section and the id of the rule",
                 "that placed a line behind every line.")
             .define("showSectionLabels", false);
+        DEBUG_KEY = b.comment("The \"Tooltip: debug\" key (not bound by default): while it is held, the tooltip shows for every line",
+                "its section, the rule that placed it (id and file), its ident and the mod it comes from, and at the end the",
+                "lines that were dropped and why. Set to false to switch the key off.")
+            .define("debugKey", true);
         b.comment("Comparison with the equipped item (hold the compare key, left Shift by default, while hovering).").push("compare");
         COMPARE_MODE = b.comment("off: no comparison. compact: only the core stats with their difference and a summary.",
                 "inline: markers in every line (better, worse, new) and the lost entries. side_by_side: the equipped item's",

@@ -9,6 +9,8 @@ import org.jetbrains.annotations.Nullable;
 public enum SectionId {
     TYPE("type"),
     CORE("core"),
+    /** Status lines moved out of the type line by a style ({@code rule_sections}, phase 5); empty unless a style fills it. */
+    STATUS("status"),
     BASE("base"),
     AFFIXES("affixes"),
     RESISTANCES("resistances"),

@@ -85,7 +85,9 @@ public final class SpellEngineCompat implements CompatProvider {
             ResourceLocation id = h.unwrapKey().map(ResourceKey::location).orElseThrow();
             String kind = h.value().type.name().toLowerCase(Locale.ROOT);
             Component name = Component.translatable(SpellTooltip.spellTranslationKey(id));
-            Component line = Component.translatable("statscope.spell." + kind, name).withStyle(Style.EMPTY.withColor(style.hybridColors().spell()));
+            String labelKey = style.spells().labelKey() + "." + kind;
+            if (!net.minecraft.locale.Language.getInstance().has(labelKey)) labelKey = "statscope.spell." + kind;
+            Component line = Component.translatable(labelKey, name).withStyle(Style.EMPTY.withColor(style.hybridColors().spell()));
             out.add(TooltipLine.data(line, SectionId.SPELLS, "spell_engine", "data:spells", Visibility.ALWAYS)
                 .withPayload(new Payload.Spell(kind, name, style.hybridColors().spell())).withIdent(TooltipLine.Ident.of("spell:" + id, name)));
             List<Component> details = SpellTooltip.spellEntry(h, player, stack, true, 0);

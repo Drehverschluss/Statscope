@@ -39,8 +39,17 @@ public record CompareResult(Map<String, Mark> marks, Map<SectionId, List<Lost>> 
      *
      * @param amount the difference as shown ("0.30", "38", "5%"), null for {@link Change#NEW}
      * @param up     the hovered value is higher
+     * @param equipped what the equipped item has instead, shown with the info key ("Sharpness V (+3 Attack Damage)"), or null
      */
-    public record Mark(Change change, @Nullable String amount, boolean up) {}
+    public record Mark(Change change, @Nullable String amount, boolean up, @Nullable Component equipped) {
+        public Mark(Change change, @Nullable String amount, boolean up) {
+            this(change, amount, up, null);
+        }
+
+        public Mark withEquipped(@Nullable Component c) {
+            return new Mark(change, amount, up, c);
+        }
+    }
 
     /**
      * An entry of the equipped item that the hovered one does not have.

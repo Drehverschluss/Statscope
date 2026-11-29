@@ -10,8 +10,8 @@ import net.neoforged.neoforge.client.settings.KeyModifier;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * Statscope's own keys (concept 5): "Abilities" (left Alt) and "Info" (left Ctrl), "Compare" (left Shift) and the
- * comparison mode switch (unbound), rebindable in the controls.
+ * Statscope's own keys (concept 5): "Abilities" (left Alt) and "Info" (left Ctrl), "Compare" (left Shift), the
+ * comparison mode switch, the style switch and the debug key (all three unbound), rebindable in the controls.
  * {@link KeyMapping#isDown()} stays false inside container screens, so the bound key is read from GLFW directly.
  */
 public final class StatscopeKeys {
@@ -26,6 +26,12 @@ public final class StatscopeKeys {
     /** Switches the comparison mode (off, compact, inline, side by side); not bound by default. */
     public static final KeyMapping CYCLE_COMPARE = new KeyMapping("key.statscope.compare_mode", KeyConflictContext.UNIVERSAL,
         InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), CATEGORY);
+    /** Switches the style (phase 5); not bound by default. */
+    public static final KeyMapping CYCLE_STYLE = new KeyMapping("key.statscope.style", KeyConflictContext.UNIVERSAL,
+        InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), CATEGORY);
+    /** Held while hovering: section, rule, ident and source of every line (phase 5); not bound by default. */
+    public static final KeyMapping DEBUG = new KeyMapping("key.statscope.debug", KeyConflictContext.GUI,
+        InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), CATEGORY);
 
     private StatscopeKeys() {}
 
@@ -34,6 +40,8 @@ public final class StatscopeKeys {
         e.register(INFO);
         e.register(COMPARE);
         e.register(CYCLE_COMPARE);
+        e.register(CYCLE_STYLE);
+        e.register(DEBUG);
     }
 
     /** True while the bound key (and its modifier, if any) is held. Render thread only. */

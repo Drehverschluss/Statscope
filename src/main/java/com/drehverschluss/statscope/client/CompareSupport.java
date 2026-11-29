@@ -61,12 +61,13 @@ public final class CompareSupport {
         Minecraft mc = Minecraft.getInstance();
         if (!StatscopeConfig.COMPARE_PLAYER_SWITCH.get()) {
             if (mc.player != null) mc.player.displayClientMessage(Component.translatable("statscope.compare.mode.locked"), true);
+            TooltipHandler.flash(Component.translatable("statscope.compare.mode.locked"));
             return;
         }
         CompareView.Mode next = StatscopeConfig.compareMode().next();
         StatscopeConfig.COMPARE_MODE.set(next.id());
         StatscopeConfig.SPEC.save();
-        TooltipHandler.invalidate();
+        TooltipHandler.flash(Component.translatable("statscope.compare.mode.switched", Component.translatable("statscope.compare.mode." + next.id())));
         if (mc.player != null) {
             mc.player.displayClientMessage(Component.translatable("statscope.compare.mode.switched",
                 Component.translatable("statscope.compare.mode." + next.id())), true);

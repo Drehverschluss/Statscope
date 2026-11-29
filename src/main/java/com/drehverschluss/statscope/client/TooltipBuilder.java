@@ -100,6 +100,7 @@ public final class TooltipBuilder {
         DataOutput.Rarity rarity = out.rarity();
         if (rarity != null && rarity.requiresRule() != null && !usedRules.contains(rarity.requiresRule())) rarity = null;
         Component kind = style.typeLine().itemKind() ? itemKind(stack, eq, providers, slotName) : null;
+        if (!style.typeLine().slot()) slotName = null; // a heading names the slot (style type_line.slot, phase 5)
         if (kind != null && slotName != null && kind.getString().strip().equalsIgnoreCase(slotName.getString().strip())) slotName = null;
         // armor named by its slot ("Chest Armor") does not repeat the slot ("· Chest")
         if (kind != null && kind.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents tc

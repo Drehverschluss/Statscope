@@ -148,6 +148,43 @@ public final class Texts {
     }
 
     /** "[Legendary]" → "Legendary" (only one pair of outer brackets, styles kept). */
+    /** Space that the game's line splitter does not break at (it only breaks at U+0020). */
+    public static final char KEEP_SPACE = ' ';
+
+    /**
+     * Spaces inside […] and (…) become {@link #KEEP_SPACE}, so wrapping never breaks inside a bracket group ("[⌛ 00:12]"
+     * moves to the next line as a whole, phase 5). Text without brackets is returned as it is.
+     */
+    public static FormattedText keepGroups(FormattedText text) {
+        String s = text.getString();
+        if (s.indexOf('[') < 0 && s.indexOf('(') < 0) return text;
+        MutableComponent out = Component.empty();
+        int[] depth = {0};
+        text.visit((style, part) -> {
+            StringBuilder sb = new StringBuilder(part.length());
+            for (int i = 0; i < part.length(); i++) {
+                char ch = part.charAt(i);
+                if (ch == '[' || ch == '(') depth[0]++;
+                else if ((ch == ']' || ch == ')') && depth[0] > 0) depth[0]--;
+                sb.append(ch == ' ' && depth[0] > 0 ? KEEP_SPACE : ch);
+            }
+            out.append(Component.literal(sb.toString()).withStyle(style));
+            return Optional.empty();
+        }, Style.EMPTY);
+        return out;
+    }
+
+    /** Back to normal spaces after wrapping (see {@link #keepGroups}). */
+    public static FormattedText restoreSpaces(FormattedText text) {
+        if (text.getString().indexOf(KEEP_SPACE) < 0) return text;
+        MutableComponent out = Component.empty();
+        text.visit((style, part) -> {
+            out.append(Component.literal(part.replace(KEEP_SPACE, ' ')).withStyle(style));
+            return Optional.empty();
+        }, Style.EMPTY);
+        return out;
+    }
+
     public static MutableComponent stripBrackets(Component c) {
         String s = c.getString();
         String t = s.strip();

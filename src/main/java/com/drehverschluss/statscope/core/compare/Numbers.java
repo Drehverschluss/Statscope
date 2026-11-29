@@ -64,9 +64,26 @@ public final class Numbers {
     @Nullable
     public static String difference(Shown a, Shown b) {
         int decimals = Math.max(a.decimals(), b.decimals());
+        boolean percent = "%".equals(a.unit()) || "%".equals(b.unit());
+        // percent values Statscope writes itself: at most one decimal, whole numbers without one (phase 5, part 0)
+        if (percent) decimals = Math.min(decimals, 1);
         BigDecimal d = BigDecimal.valueOf(a.value()).subtract(BigDecimal.valueOf(b.value())).abs().setScale(decimals, RoundingMode.HALF_UP);
         if (d.signum() == 0) return null;
+        if (percent) d = d.stripTrailingZeros();
         return d.toPlainString();
+    }
+
+    /** A percent number as Statscope writes it: at most one decimal, whole numbers without ("66.7", "50"). */
+    public static String percent(double v) {
+        BigDecimal d = BigDecimal.valueOf(v).setScale(1, RoundingMode.HALF_UP).stripTrailingZeros();
+        if (d.scale() < 0) d = d.setScale(0, RoundingMode.UNNECESSARY);
+        if (d.signum() == 0) return "0";
+        return d.toPlainString();
+    }
+
+    /** "+66.7" / "-5" (sign always written). */
+    public static String signedPercent(double v) {
+        return (v >= 0 ? "+" : "-") + percent(Math.abs(v));
     }
 
     /** Difference of two counts ("2"), or null if equal. */

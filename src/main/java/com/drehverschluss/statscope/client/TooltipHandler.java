@@ -3,6 +3,8 @@ package com.drehverschluss.statscope.client;
 import com.drehverschluss.statscope.Statscope;
 import com.drehverschluss.statscope.core.cache.TooltipCache;
 import com.drehverschluss.statscope.core.compare.CompareResult;
+import com.drehverschluss.statscope.core.compare.CompareText;
+import com.drehverschluss.statscope.core.view.DebugInfo;
 import com.drehverschluss.statscope.core.compare.CompareView;
 import com.drehverschluss.statscope.core.compare.Comparison;
 import com.drehverschluss.statscope.core.data.CompatProvider;
@@ -105,6 +107,19 @@ public final class TooltipHandler {
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, RenderTooltipEvent.GatherComponents.class, TooltipHandler::onGather);
     }
 
+    /** Short note in the hint line of the tooltip after a key switched the style or the comparison mode (HALT 1, e). */
+    @Nullable
+    private static Component flash;
+    private static long flashUntil;
+    private static final long FLASH_MS = 2000;
+
+    /** Shows the note for about two seconds in the hint line of every Statscope tooltip ("Style: Diablo"). */
+    static void flash(Component note) {
+        flash = note;
+        flashUntil = System.currentTimeMillis() + FLASH_MS;
+        invalidate();
+    }
+
     public static void invalidate() {
         CACHE.invalidate();
         PARTNERS.invalidate();
@@ -178,6 +193,10 @@ public final class TooltipHandler {
             Player player = mc.player;
             ItemStack stack = e.getItemStack();
             boolean nested = partnerBuilding != null;
+            if (flash != null && System.currentTimeMillis() > flashUntil) {
+                flash = null;
+                CACHE.invalidate();
+            }
             if (nested && stack != partnerBuilding) return; // another tooltip inside the partner build: leave it alone
             if (!StatscopeConfig.ENABLED.get() || player == null || stack.isEmpty() || list.size() < 2) return;
             EquipmentDetector.Equipment eq = EquipmentDetector.detect(stack);
@@ -185,6 +204,9 @@ public final class TooltipHandler {
             boolean takenOver = containsMarker(list);
             AttributeReader.Skips skips = takenOver ? pendingSkips(stack) : null;
             boolean alt = StatscopeKeys.isDown(StatscopeKeys.ABILITIES), ctrl = StatscopeKeys.isDown(StatscopeKeys.INFO);
+            boolean debug = !nested && StatscopeConfig.DEBUG_KEY.get() && StatscopeKeys.isDown(StatscopeKeys.DEBUG);
+            // the equipped items drawn next to the hovered one (side by side) carry no key hint (phase 5, part 0)
+            boolean side = SideBySide.isDrawing();
             boolean advanced = mc.options.advancedItemTooltips;
             StyleDef style = RulesLoader.style();
             // comparison with the equipped item (phase 4): only while the compare key is held, never for the partner itself
@@ -196,7 +218,8 @@ public final class TooltipHandler {
                 CompareSupport.noteConflictsOnce();
             }
             int cmpState = partners == null ? 0 : 31 * (mode.ordinal() + 1) + partners.hash();
-            TooltipCache.Key key = new TooltipCache.Key(ItemStack.hashItemAndComponents(stack), stack.getCount(), (alt ? 1 : 0) | (ctrl ? 2 : 0),
+            TooltipCache.Key key = new TooltipCache.Key(ItemStack.hashItemAndComponents(stack), stack.getCount(),
+                (alt ? 1 : 0) | (ctrl ? 2 : 0) | (debug ? 4 : 0) | (side ? 8 : 0) | (flash != null ? 16 : 0),
                 advanced, mc.options.languageCode, RulesLoader.styleId() + "@" + mc.getWindow().getGuiScale(), list.size(), takenOver, CACHE.generation(),
                 cmpState);
             Built built = CACHE.get(key);
@@ -204,7 +227,7 @@ public final class TooltipHandler {
                 // a component failed to draw: this tooltip falls back to the text view (until the next reload)
                 if (FAILED.size() > 256) FAILED.clear();
                 FAILED.add(key);
-                built = textView(built.model(), style, alt, ctrl, built.compare());
+                built = textView(built.model(), style, alt, ctrl, built.compare(), debug, side);
                 CACHE.put(key, built, built.model().playerDependent() || built.compare() != null ? PLAYER_TTL_MS : -1);
             }
             if (built == null) {
@@ -215,15 +238,15 @@ public final class TooltipHandler {
                 built = null;
                 if (style.hybrid() && !StatscopeConfig.SHOW_SECTION_LABELS.get() && !FAILED.contains(key)) {
                     try {
-                        HybridView.Options opt = new HybridView.Options(alt, ctrl, StatscopeConfig.KEY_HINT.get() ? keyHint(model, style) : null,
-                            headerWidth(stack, list.get(0), mc.font), mc.getWindow().getGuiScale(), cv);
+                        HybridView.Options opt = new HybridView.Options(alt, ctrl, !side ? hintLine(model, style) : null,
+                            headerWidth(stack, list.get(0), mc.font), mc.getWindow().getGuiScale(), cv, debug ? DEBUG_INFO : null);
                         HybridView.Result r = HybridView.build(model, style, opt, new FontMeasure(mc.font));
                         built = new Built(model, List.copyOf(r.elements()), r.layout(), cv, partners);
                     } catch (Throwable t) {
                         hybridFailed(t);
                     }
                 }
-                if (built == null) built = textView(model, style, alt, ctrl, cv);
+                if (built == null) built = textView(model, style, alt, ctrl, cv, debug, side);
                 CACHE.put(key, built, model.playerDependent() || cv != null ? PLAYER_TTL_MS : -1);
                 buildNanos += System.nanoTime() - t0;
                 buildCount++;
@@ -249,11 +272,25 @@ public final class TooltipHandler {
         }
     }
 
-    private static Built textView(TooltipModel model, StyleDef style, boolean alt, boolean ctrl, @Nullable CompareView cv) {
+    private static Built textView(TooltipModel model, StyleDef style, boolean alt, boolean ctrl, @Nullable CompareView cv, boolean debug, boolean side) {
         TextView.Options opt = new TextView.Options(alt, ctrl, StatscopeConfig.SHOW_SECTION_LABELS.get(),
-            StatscopeConfig.KEY_HINT.get() ? keyHint(model, style) : null, cv);
+            !side ? hintLine(model, style) : null, cv, debug ? DEBUG_INFO : null);
         return new Built(model, List.copyOf(TextView.build(model, style, opt)), null, cv, null);
     }
+
+    /** Rule data for the debug key (phase 5): the file of a line rule and its {@code replaced_by}. */
+    static final DebugInfo DEBUG_INFO = new DebugInfo() {
+        @Override
+        public String fileOf(String ruleId) {
+            return RulesLoader.rules().fileOf(ruleId);
+        }
+
+        @Override
+        public String replacedBy(String ruleId) {
+            var r = RulesLoader.rules().rule(ruleId);
+            return r == null ? null : r.replacedBy().orElse(null);
+        }
+    };
 
     // ------------------------------------------------------------------------------------------------ comparison
 
@@ -274,7 +311,8 @@ public final class TooltipHandler {
             TooltipModel om = partnerModel(o.stack());
             if (om == null) continue;
             CompareResult or = Comparison.compare(model, om, false, CompareSupport::polarity);
-            notes.add(Component.translatable("statscope.compare.also", partnerName(o.stack()), or.better(), or.worse()));
+            StyleDef st = RulesLoader.style();
+            notes.add(CompareText.also(partnerName(o.stack()), or, st.compare(), Style.EMPTY.withColor(st.hybrid() ? st.hybridColors().status() : st.colors().dim())));
         }
         return new CompareView(mode, r, partnerName(main.stack()), partners.replaces(), List.copyOf(notes));
     }
@@ -399,6 +437,16 @@ public final class TooltipHandler {
             if (ItemStack.isSameItemSameComponents(en.getKey(), stack)) return en.getValue();
         }
         return AttributeReader.Skips.NONE;
+    }
+
+    /** The hint line: the note of a key switch ({@link #flash}) in front of the key hint (if that is on). */
+    @Nullable
+    private static Component hintLine(TooltipModel model, StyleDef style) {
+        Component hint = StatscopeConfig.KEY_HINT.get() ? keyHint(model, style) : null;
+        if (flash == null) return hint;
+        var c = Component.empty().append(Component.empty().append(flash).withStyle(Style.EMPTY.withColor(style.hybridColors().accent())));
+        if (hint != null) c.append(Component.literal(" · ").withStyle(Style.EMPTY.withColor(style.hybridColors().status()))).append(hint);
+        return c;
     }
 
     @Nullable

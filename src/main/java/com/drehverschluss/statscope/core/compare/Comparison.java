@@ -30,7 +30,7 @@ import org.jetbrains.annotations.Nullable;
  *     attribute; numbers of affixes, gems and the durability bonus count as better when higher.</li>
  * <li>Effects, resistances and legendary powers by affix id: the numbers of the same affix if both texts read the same
  *     apart from the numbers ("55% chance" against "50% chance" → 5%), else only new or lost.</li>
- * <li>Enchantments by id: level, else the first number; curses count as better when lower.</li>
+ * <li>Enchantments by id: the number at the enchantment, without one the level; curses count as better when lower.</li>
  * <li>Spells by id: new or lost.</li>
  * <li>Sets: Spell Engine counts only worn pieces, so the swap is worked out here: the hovered item's set gains a piece
  *     (unless the replaced item is from the same set), the replaced item's set loses one.</li>
@@ -150,13 +150,19 @@ public final class Comparison {
             return of(x, y, polarity.apply(attributeOf(key)), false);
         }
         if (key.startsWith("ench:") || key.startsWith("curse:")) {
+            // the number at the enchantment ("+2 Attack Damage" against "+3": 1); only enchantments without a number
+            // (or with numbers that read differently) compare their level (phase 5, part 0)
             Polarity p = key.startsWith("curse:") ? Polarity.LOWER : Polarity.HIGHER;
             double lh = h.ident().value(), le = e.ident().value();
-            if (!Double.isNaN(lh) && !Double.isNaN(le) && lh != le) {
+            String vh = enchantValue(h), ve = enchantValue(e);
+            Mark m = null;
+            if (vh != null && ve != null && Numbers.template(vh).equals(Numbers.template(ve))) {
+                m = numbers(vh, ve, p);
+            } else if (!Double.isNaN(lh) && !Double.isNaN(le) && lh != le) {
                 String d = Numbers.difference(lh, le);
-                return d == null ? null : new Mark(change(lh > le, p), d, lh > le);
+                m = d == null ? null : new Mark(change(lh > le, p), d, lh > le);
             }
-            return numbers(enchantValue(h), enchantValue(e), p);
+            return m == null ? null : m.withEquipped(enchantText(e));
         }
         if (key.startsWith("affix:")) {
             TooltipLine th = hText.getOrDefault(key, h), te = eText.getOrDefault(key, e);
@@ -218,6 +224,15 @@ public final class Comparison {
     @Nullable
     private static String enchantValue(TooltipLine l) {
         return l.payload() instanceof Payload.Enchant en && en.value() != null ? en.value().getString() : null;
+    }
+
+    /** "Sharpness V (+3 Attack Damage)": name and level of the equipped enchantment with its numbers. */
+    @Nullable
+    private static Component enchantText(TooltipLine l) {
+        if (!(l.payload() instanceof Payload.Enchant en)) return l.text();
+        net.minecraft.network.chat.MutableComponent c = Component.empty().append(en.name());
+        if (en.value() != null) c.append(" (").append(en.value()).append(")");
+        return c;
     }
 
     @Nullable

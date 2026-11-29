@@ -26,6 +26,7 @@ public final class StatscopeClientSetup {
         CompatManager.init();
         TooltipHandler.register();
         CompareSupport.register();
+        StyleSupport.register();
         SideBySide.register();
         modBus.addListener(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent.class, e -> e.enqueueWork(CompareSupport::checkTooltipOverhaul));
         NeoForge.EVENT_BUS.addListener(RegisterClientCommandsEvent.class, StatscopeCommands::register);
