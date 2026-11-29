@@ -41,6 +41,9 @@ public interface DebugInfo {
         String file = info.fileOf(l.ruleId());
         if (file != null) c.append(Component.literal(" (" + shortFile(file) + ")").withStyle(Style.EMPTY.withColor(dim)));
         c.append(Component.literal(" · id " + (l.ident() != null ? l.ident().key() : "–")).withStyle(Style.EMPTY.withColor(color)));
+        if (l.payload() instanceof com.drehverschluss.statscope.core.model.Payload.Description d) {
+            c.append(Component.literal(" · key " + d.key()).withStyle(Style.EMPTY.withColor(color)));
+        }
         c.append(Component.literal(" · " + l.source() + (l.visibility() != com.drehverschluss.statscope.core.model.Visibility.ALWAYS ? " · " + l.visibility().id() : ""))
             .withStyle(Style.EMPTY.withColor(dim)));
         return c;

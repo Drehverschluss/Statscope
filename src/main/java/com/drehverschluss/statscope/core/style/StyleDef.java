@@ -25,12 +25,15 @@ import org.jetbrains.annotations.Nullable;
  * uses the rest (groups, layout, type line, core stat size, separators, sockets, colors, footer).
  * Every field is optional; missing or faulty fields fall back to the defaults below (faulty ones are logged), so files
  * of phase 2 stay valid (format 1).
+ * <p>
+ * {@code attribute_descriptions} (phase 6, default true): with the info key a small line under the first line of each
+ * attribute (core, base or affix) with its description, if {@code <description id>.desc} is translated.
  */
 public record StyleDef(int format, String name, List<SectionStyle> sections, CoreStats coreStats, Bullets bullets,
                        Legendary legendary, Separators separators, Sockets sockets, Colors colors, Footer footer,
                        String apotheosisRarityWord, String view, Layout layout, List<List<SectionId>> groups,
                        TypeLine typeLine, HybridColors hybridColors, Compare compare, Spells spells, PropertyColors propertyColors,
-                       Map<String, SectionId> ruleSections) {
+                       Map<String, SectionId> ruleSections, boolean attributeDescriptions) {
     public static final int FORMAT = 1;
     /** Drawn view with components (phase 3). */
     public static final String VIEW_HYBRID = "hybrid";
@@ -425,7 +428,7 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
     public static final List<SectionId> DEFAULT_ORDER = List.of(SectionId.values());
     public static final StyleDef DEFAULT = new StyleDef(FORMAT, "Default", defaultSections(), CoreStats.DEFAULT, Bullets.DEFAULT,
         Legendary.DEFAULT, Separators.DEFAULT, Sockets.DEFAULT, Colors.DEFAULT, Footer.DEFAULT, "never", VIEW_HYBRID,
-        Layout.DEFAULT, DEFAULT_GROUPS, TypeLine.DEFAULT, HybridColors.DEFAULT, Compare.DEFAULT, Spells.DEFAULT, PropertyColors.DEFAULT, Map.of());
+        Layout.DEFAULT, DEFAULT_GROUPS, TypeLine.DEFAULT, HybridColors.DEFAULT, Compare.DEFAULT, Spells.DEFAULT, PropertyColors.DEFAULT, Map.of(), true);
 
     public boolean hybrid() {
         return VIEW_HYBRID.equals(view);
@@ -434,7 +437,7 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
     /** The same style with another view (fallback to the text view). */
     public StyleDef withView(String v) {
         return new StyleDef(format, name, sections, coreStats, bullets, legendary, separators, sockets, colors, footer,
-            apotheosisRarityWord, v, layout, groups, typeLine, hybridColors, compare, spells, propertyColors, ruleSections);
+            apotheosisRarityWord, v, layout, groups, typeLine, hybridColors, compare, spells, propertyColors, ruleSections, attributeDescriptions);
     }
 
     /**
@@ -532,7 +535,8 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
             field(file, o, "compare", Compare.CODEC, Compare.DEFAULT, log),
             field(file, o, "spells", Spells.CODEC, Spells.DEFAULT, log),
             field(file, o, "colors", PropertyColors.CODEC, PropertyColors.DEFAULT, log),
-            field(file, o, "rule_sections", Codec.unboundedMap(Codec.STRING, SectionId.CODEC), Map.of(), log));
+            field(file, o, "rule_sections", Codec.unboundedMap(Codec.STRING, SectionId.CODEC), Map.of(), log),
+            field(file, o, "attribute_descriptions", Codec.BOOL, DEFAULT.attributeDescriptions, log));
     }
 
     private static String view(String file, JsonObject o, Consumer<String> log) {

@@ -2,6 +2,7 @@
   "format": 1,
   "name": "Vanilla+",
   "view": "hybrid",
+  "attribute_descriptions": true,
   "sections": [
     { "id": "type" },
     { "id": "core", "heading": true, "indent": 4 },

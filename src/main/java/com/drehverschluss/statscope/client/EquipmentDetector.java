@@ -131,10 +131,23 @@ public final class EquipmentDetector {
         return null;
     }
 
+    /**
+     * The item itself gives a spell school: affixes and socketed gems do not count (phase 6, HALT 1: a claymore with a
+     * frost gem stays a melee weapon). Modifiers other mods add by event still count (staffs of addons).
+     */
     private static boolean givesSchool(ItemStack stack, RuleSet rules) {
+        java.util.List<String> extra = new java.util.ArrayList<>();
+        for (CompatProvider p : CompatManager.active()) {
+            p.describeModifiers(stack, RulesLoader.style(), (kind, prefix, label, star, info) -> {
+                if (kind == com.drehverschluss.statscope.core.model.AttributePart.Kind.AFFIX
+                    || kind == com.drehverschluss.statscope.core.model.AttributePart.Kind.GEM) extra.add(prefix);
+            });
+        }
         boolean[] found = {false};
         for (EquipmentSlotGroup g : EquipmentSlotGroup.values()) {
             stack.forEachModifier(g, (Holder<Attribute> attr, net.minecraft.world.entity.ai.attributes.AttributeModifier mod) -> {
+                String id = mod.id().toString();
+                for (String pre : extra) if (id.startsWith(pre)) return;
                 if (!found[0] && mod.amount() > 0 && attr.unwrapKey().map(key -> rules.schoolAttributes().contains(key.location())).orElse(false)) {
                     found[0] = true;
                 }

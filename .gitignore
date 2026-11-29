@@ -50,3 +50,6 @@ libs/
 
 ### Probe test (dedicated server dir)
 run-server/
+
+### Local settings (pack mirror path)
+local.properties

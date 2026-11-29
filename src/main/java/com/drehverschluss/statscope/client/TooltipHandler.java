@@ -100,6 +100,7 @@ public final class TooltipHandler {
     private TooltipHandler() {}
 
 
+
     static void register() {
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, GatherSkippedAttributeTooltipsEvent.class, TooltipHandler::onGatherSkipped);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, AddAttributeTooltipsEvent.class, e -> insideAddAttributes = e.getStack());
@@ -175,6 +176,10 @@ public final class TooltipHandler {
 
     private static void onAddAttributes(AddAttributeTooltipsEvent e) {
         insideAddAttributes = null;
+        // the same conditions as the skip: the creative search builds its text on a worker thread without a player
+        // and must neither see the marker nor touch PENDING (phase 6, check c)
+        AttributeTooltipContext ctx = e.getContext();
+        if (!Minecraft.getInstance().isSameThread() || ctx.player() == null || !(ctx.flag() instanceof ClientTooltipFlag)) return;
         if (!bypass && PENDING.containsKey(e.getStack()) && e.shouldShow()) {
             e.addTooltipLines(Component.translatable(MARKER_KEY));
         }

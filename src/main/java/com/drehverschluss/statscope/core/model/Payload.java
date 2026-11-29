@@ -70,4 +70,12 @@ public sealed interface Payload {
     /** Durability of the item for the bar in the footer. */
     record Durability(int current, int max) implements Payload {}
 
+    /**
+     * Description of an attribute under its first line, with the info key (phase 6).
+     *
+     * @param body the description text, colored
+     * @param key  its translation key ("attribute.name.generic.armor.desc"), named by the debug key
+     */
+    record Description(Component body, String key) implements Payload {}
+
 }

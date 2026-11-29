@@ -64,6 +64,14 @@ public final class LineClassifier {
                     : null;
                 continue;
             }
+            // a line matched by its style (mod name, item id, Better Advanced Tooltips) ends an open block (phase 6: Spell
+            // Engine's blocks took the mod name with them)
+            LineRule styleEnd = block != null && text != null ? bestStyleRule(text) : null;
+            if (styleEnd != null) {
+                block = null;
+                out.add(apply(i, styleEnd, Origin.STYLE, ctx));
+                continue;
+            }
             if (block != null && text != null) {
                 Visibility vis = Keys.allKeys(text).isEmpty() ? block.visibility : block.keyedVisibility;
                 out.add(new Assignment(i, block.section, Origin.BLOCK, block.rule.id() + "/block", block.rule.sourceOr("?"), vis,

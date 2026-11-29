@@ -174,6 +174,19 @@ public final class Texts {
         return out;
     }
 
+    /**
+     * " ▲ 0.30" glued to the word before it: a comparison marker behind a value never wraps into a line of its own
+     * (phase 6, HALT 1 a); the protected spaces become normal ones again after wrapping.
+     */
+    public static MutableComponent glued(Component marker) {
+        MutableComponent out = Component.literal(String.valueOf(KEEP_SPACE));
+        marker.visit((style, part) -> {
+            out.append(Component.literal(part.replace(' ', KEEP_SPACE)).withStyle(style));
+            return Optional.empty();
+        }, Style.EMPTY);
+        return out;
+    }
+
     /** Back to normal spaces after wrapping (see {@link #keepGroups}). */
     public static FormattedText restoreSpaces(FormattedText text) {
         if (text.getString().indexOf(KEEP_SPACE) < 0) return text;

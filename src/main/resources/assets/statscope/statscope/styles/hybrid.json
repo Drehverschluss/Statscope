@@ -2,6 +2,7 @@
   "format": 1,
   "name": "Hybrid",
   "view": "hybrid",
+  "attribute_descriptions": true,
   "sections": [
     { "id": "type", "align": "center" },
     { "id": "core", "align": "center" },

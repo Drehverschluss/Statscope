@@ -187,6 +187,23 @@ public final class HybridView {
             }
             if (cmpAll && ss.id() == SectionId.SET_BONUS) setChanges(lostAlign(align), sec);
             if (cmpAll && ss.id() != SectionId.FOOTER) lostRows(ss.id(), lostAlign(align), sec);
+            if (headLine != null && sec.isEmpty()) {
+                // nothing under the heading ("Enchantments 0/6:" on an item without enchantments): a normal line without
+                // the heading colon (phase 6, HALT 1 b)
+                String t = Headings.fromLine(ss, headLine).getString().replaceFirst("\\s*:\\s*$", "");
+                sec.add(row(List.of(text(Component.literal(t).withStyle(Style.EMPTY.withColor(style.hybridColors().status())), 1F)), align, 0, false));
+                headLine = null;
+                if (opt.debug() != null) debugRows(ss.id(), shown.getOrDefault(ss.id(), lines), sec);
+                int g0 = style.groupOf(ss.id());
+                if (lastGroup != Integer.MIN_VALUE) {
+                    if (g0 != lastGroup) separator(out);
+                    else if (style.layout().sectionGap() > 0) out.add(new HybridElement.Spacer(style.layout().sectionGap(), layout));
+                }
+                lastGroup = g0;
+                out.addAll(sec);
+                secIndent = 0;
+                continue;
+            }
             secIndent = 0;
             if (sec.isEmpty() && headLine == null) continue;
             int group = style.groupOf(ss.id());
@@ -652,7 +669,7 @@ public final class HybridView {
                 }
                 c.append(Texts.recolor(t, style.hybridColors().status()));
                 CompareResult.Mark mk = cmpAll ? markOf(joined.get(i)) : null;
-                if (mk != null) c.append(" ").append(markText(mk));
+                if (mk != null) c.append(Texts.glued(markText(mk)));
             }
             List<Cell> right = modName != null ? List.of(text(Texts.trimStart(modName.text()), sc)) : List.of();
             wrapped(List.of(), c, List.of(), align, 0, false, sc, right, out);
@@ -1011,7 +1028,8 @@ public final class HybridView {
         int avail = wrapAt - in - pw - sw - rightWidth(right);
         if (bodyWidth <= avail || avail < 20) {
             List<Cell> cells = new ArrayList<>(prefix);
-            cells.add(new Cell(body, null, scale, bodyWidth, 0));
+            FormattedText plain = Texts.restoreSpaces(body); // a glued marker keeps its protected space only for wrapping
+            cells.add(new Cell(plain, null, scale, (int) Math.ceil(m.width(plain) * scale), 0));
             cells.addAll(suffix);
             out.add(row(cells, align, indent, accent, right));
             return;

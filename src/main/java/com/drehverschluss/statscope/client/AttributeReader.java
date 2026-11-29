@@ -9,6 +9,7 @@ import com.drehverschluss.statscope.core.model.AttributeEntry;
 import com.drehverschluss.statscope.core.model.AttributePart;
 import com.drehverschluss.statscope.core.model.Payload;
 import com.drehverschluss.statscope.core.model.SectionId;
+import com.drehverschluss.statscope.core.model.StatLines;
 import com.drehverschluss.statscope.core.model.TooltipLine;
 import com.drehverschluss.statscope.core.model.Visibility;
 import com.drehverschluss.statscope.core.rules.CoreStatSpec;
@@ -27,6 +28,7 @@ import java.util.Set;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
@@ -126,7 +128,7 @@ public final class AttributeReader {
         Range range = vanilla ? range(stack, providers, groups, ctx) : null;
         List<EnchantmentReader.Share> shares = new ArrayList<>(ench.shares());
         List<Built> totals = new ArrayList<>();
-        List<TooltipLine> affixLines = new ArrayList<>();
+        List<StatLines.AffixGroup> affixLines = new ArrayList<>();
         Component firstSlot = null;
         boolean any = false;
         for (Group g : groups) {
@@ -161,22 +163,30 @@ public final class AttributeReader {
         }
         boolean rangeInCore = rangeLine != null && "melee".equals(ctx.template());
         if (rangeInCore) core.add(rangeLine);
+        // attribute descriptions (phase 6): once per attribute, at its first line (core, then base, then affix)
+        StatLines.Descriptions desc = new StatLines.Descriptions(style.attributeDescriptions(), Language.getInstance()::has);
         boolean firstCore = true;
         for (Built b : core) {
-            addTotal(b, SectionId.CORE, !firstCore, style, ctx, out);
+            addTotal(b, SectionId.CORE, !firstCore, style, ctx, out, desc);
             firstCore = false;
         }
-        if (rangeLine != null && !rangeInCore) addTotal(rangeLine, SectionId.BASE, false, style, ctx, out);
+        if (rangeLine != null && !rangeInCore) addTotal(rangeLine, SectionId.BASE, false, style, ctx, out, desc);
         for (Built b : totals) {
-            if (!core.contains(b)) addTotal(b, SectionId.BASE, false, style, ctx, out);
+            if (!core.contains(b)) addTotal(b, SectionId.BASE, false, style, ctx, out, desc);
         }
-        affixLines.forEach(out::add);
+        // stat affixes in a fixed order (phase 6): those on core stat attributes first, then by attribute id
+        List<String> coreOrder = new ArrayList<>();
+        for (Built b : core) coreOrder.add(b.entry.attribute().toString());
+        for (StatLines.AffixGroup g : StatLines.sortAffixes(affixLines, coreOrder)) {
+            g.lines().forEach(out::add);
+            describe(desc, g.nameKey(), SectionId.AFFIXES, null, style, out);
+        }
         if (out.powerLevel() > 1) powerFactor(stack, out);
         return firstSlot;
     }
 
     private static void readAttribute(String group, Holder<Attribute> attr, List<AttributeModifier> mods, List<PartDesc> descs, DataContext ctx,
-                                      List<Built> totals, List<TooltipLine> affixLines, List<EnchantmentReader.Share> shares, @Nullable Range range) {
+                                      List<Built> totals, List<StatLines.AffixGroup> affixLines, List<EnchantmentReader.Share> shares, @Nullable Range range) {
         Attribute a = attr.value();
         ResourceLocation attrId = attr.unwrapKey().map(k -> k.location()).orElse(ResourceLocation.withDefaultNamespace("unknown"));
         ResourceLocation baseId = a.getBaseId();
@@ -400,7 +410,7 @@ public final class AttributeReader {
 
     /** "◆ +9.5 Attack Damage" in the affix section, one line per affix modifier (concept 3.3). */
     private static void affixLinesFor(Holder<Attribute> attr, String group, List<AttributePart> parts, List<PartDesc> descs, DataContext ctx,
-                                      List<TooltipLine> out, @Nullable Range range) {
+                                      List<StatLines.AffixGroup> out, @Nullable Range range) {
         StyleDef.Bullets bullets = ctx.style().bullets();
         // with Better Combat data the entity interaction range of the held weapon is its attack range (HALT 1, phase 3.5)
         boolean asRange = range != null && attr.is(Attributes.ENTITY_INTERACTION_RANGE) && range.groups.contains(group);
@@ -422,18 +432,22 @@ public final class AttributeReader {
             Style color = Style.EMPTY.withColor(color0);
             Stat stat = stat(attr, nameKey, text, color0, signedValue(a, p.operation(), p.amount(), ctx), p.star());
             String attrKey = attrKey(attr, p.operation(), nameKey);
-            out.add(TooltipLine.data(iconLine(bullet, color, stat), SectionId.AFFIXES, "statscope", "data:affix_stat", Visibility.ALWAYS)
+            List<TooltipLine> lines = new ArrayList<>();
+            lines.add(TooltipLine.data(iconLine(bullet, color, stat), SectionId.AFFIXES, "statscope", "data:affix_stat", Visibility.ALWAYS)
                 .withPayload(stat.payload)
                 .withIdent(new TooltipLine.Ident("affix_stat:" + affixId(p.modifierId()) + "|" + attrKey, "stat:" + attrKey, stat.payload.text())));
             if (noEffect) {
-                out.add(TooltipLine.data(Component.literal("   ").append(Component.translatable("statscope.range.no_effect")).withStyle(color),
+                lines.add(TooltipLine.data(Component.literal("   ").append(Component.translatable("statscope.range.no_effect")).withStyle(color),
                     SectionId.AFFIXES, "statscope", "data:affix_stat_no_effect", Visibility.ALWAYS)
                     .withPayload(new Payload.Paragraph("note", Component.translatable("statscope.range.no_effect").withStyle(color), false, null)));
             }
             PartDesc d = descOf(p, descs);
             if (d != null && d.info != null) {
-                out.add(TooltipLine.data(Component.literal("   ").append(d.info), SectionId.AFFIXES, "statscope", "data:affix_stat_info", Visibility.CTRL));
+                lines.add(TooltipLine.data(Component.literal("   ").append(d.info), SectionId.AFFIXES, "statscope", "data:affix_stat_info", Visibility.CTRL));
             }
+            String sortAttr = asRange ? "statscope:attack_range" : attr.unwrapKey().map(k -> k.location().toString()).orElse("?");
+            out.add(new StatLines.AffixGroup(sortAttr, p.operation().ordinal(), affixId(p.modifierId()),
+                nameKey != null ? nameKey : a.getDescriptionId(), List.copyOf(lines)));
         }
     }
 
@@ -464,7 +478,7 @@ public final class AttributeReader {
      * @param named the breakdown names its attribute ("Attack Speed: 1 base · +78% Graceful"); used for the core stats
      *              after the first, which share one small line in the hybrid view
      */
-    private static void addTotal(Built b, SectionId section, boolean named, StyleDef style, DataContext ctx, DataOutput out) {
+    private static void addTotal(Built b, SectionId section, boolean named, StyleDef style, DataContext ctx, DataOutput out, StatLines.Descriptions desc) {
         AttributeEntry e = b.entry;
         TextColor improved = e.improved() ? style.colors().improved() : null;
         Stat stat = stat(b.attr, b.nameKey, b.text, improved, b.value, e.star());
@@ -483,6 +497,22 @@ public final class AttributeReader {
         } else if (e.parts().size() > 1 || e.improved()) {
             breakdown(b, section, named, style, ctx, out);
         }
+        describe(desc, b.nameKey != null ? b.nameKey : b.attr.value().getDescriptionId(), section, e, style, out);
+    }
+
+    /**
+     * With the info key a small line with the attribute's description under its first line (phase 6, concept 12): only if
+     * the style wants it and {@code <description id>.desc} is translated (Attribute_Icons-Description_Collection, Apothic
+     * Attributes); each description once per tooltip.
+     */
+    private static void describe(StatLines.Descriptions desc, String nameKey, SectionId section, @Nullable AttributeEntry entry, StyleDef style,
+                                 DataOutput out) {
+        String key = desc.take(nameKey);
+        if (key == null) return;
+        MutableComponent body = Component.translatable(key).withStyle(Style.EMPTY.withColor(style.hybridColors().status()));
+        TooltipLine l = TooltipLine.data(Component.literal("   ").append(body), section, "statscope", "data:attribute_description", Visibility.CTRL)
+            .withPayload(new Payload.Description(body, key));
+        out.add(entry != null ? l.withAttribute(entry) : l);
     }
 
     /**
