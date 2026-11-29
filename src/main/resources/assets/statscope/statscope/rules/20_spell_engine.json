@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "line_rules": [
+    { "id": "spell_engine_access", "source": "spell_engine",
+      "match": { "key_prefix": "spell.tooltip.container.access.", "scope": "outer" },
+      "section": "spells", "priority": 5, "order": -10 },
+    { "id": "spell_engine_list", "source": "spell_engine",
+      "match": { "key_prefix": "spell.tooltip.container.list.", "scope": "outer" },
+      "section": "spells", "priority": 4, "replaced_by": "spell_engine:spells", "block": {} },
+    { "id": "spell_engine_spell", "source": "spell_engine",
+      "match": { "key_pattern": "^spell\\.(?!tooltip\\.)[^.]+\\.[^.]+\\.name$", "scope": "tree" },
+      "section": "spells", "priority": 3, "replaced_by": "spell_engine:spells", "block": {} },
+    { "id": "spell_engine_tooltip", "source": "spell_engine",
+      "match": { "key_prefix": "spell.tooltip.", "scope": "tree" },
+      "section": "spells", "priority": 2, "replaced_by": "spell_engine:spells", "block": {} },
+    { "id": "spell_engine_set", "source": "spell_engine",
+      "match": { "key_pattern": "^equipment_set\\.(?!logic\\.)", "scope": "outer" },
+      "section": "set_bonus", "priority": 30, "replaced_by": "spell_engine:set", "block": { "visibility": "always", "keyed_visibility": "ctrl" } },
+    { "id": "spell_engine_set_bonus", "source": "spell_engine",
+      "match": { "key_prefix": "equipment_set.logic.", "scope": "tree" },
+      "section": "set_bonus", "priority": 30, "order": 10, "replaced_by": "spell_engine:set", "block": {} }
+  ]
+}

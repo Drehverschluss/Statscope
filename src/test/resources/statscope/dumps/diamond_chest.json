@@ -1,0 +1,87 @@
+{
+ "source": "Konzept/Phase1-Dumps/diamond_chest.json (ItemTooltipEvent LOWEST, component trees only)",
+ "lines": [
+  {
+   "text": "",
+   "extra": [
+    {
+     "translate": "item.minecraft.diamond_chestplate",
+     "color": "#FF55FF"
+    }
+   ],
+   "color": "white"
+  },
+  {
+   "text": "",
+   "extra": [
+    {
+     "translate": "rarity.core.4",
+     "color": "#FF55FF"
+    },
+    {
+     "text": " ★★★★",
+     "color": "#FF55FF"
+    }
+   ]
+  },
+  {
+   "translate": "item.power.level",
+   "with": [
+    1
+   ],
+   "color": "blue"
+  },
+  "",
+  {
+   "translate": "item.modifiers.chest",
+   "color": "gray"
+  },
+  {
+   "text": "",
+   "extra": [
+    "§f𜴁 ",
+    {
+     "text": "+8 Armor",
+     "color": "blue"
+    }
+   ]
+  },
+  {
+   "text": "",
+   "extra": [
+    "§f𜴂 ",
+    {
+     "text": "+2 Armor Toughness",
+     "color": "blue"
+    }
+   ]
+  },
+  {
+   "translate": "durabilitytooltip.info.numbers.durability_hint",
+   "with": [
+    {
+     "translate": "durabilitytooltip.info.numbers.full_durability",
+     "with": [
+      {
+       "text": "528",
+       "color": "gray"
+      }
+     ],
+     "color": "gray"
+    }
+   ],
+   "color": "gray"
+  }
+ ],
+ "gatherLowestKinds": [
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text"
+ ]
+}

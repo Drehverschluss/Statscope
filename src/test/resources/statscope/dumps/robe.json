@@ -1,0 +1,339 @@
+{
+ "source": "Konzept/Phase1-Dumps/robe.json (ItemTooltipEvent LOWEST, component trees only)",
+ "lines": [
+  {
+   "text": "",
+   "extra": [
+    {
+     "translate": "misc.apotheosis.affix_name.three",
+     "with": [
+      {
+       "translate": "affix.apotheosis:armor/attribute/gravitational"
+      },
+      {
+       "translate": "item.armory_rpgs.astral_robe_chest"
+      },
+      {
+       "translate": "affix.apotheosis:armor/dmg_reduction/blast_forged.suffix"
+      }
+     ],
+     "italic": false,
+     "color": "#ED7014"
+    }
+   ],
+   "color": "aqua"
+  },
+  {
+   "text": "",
+   "extra": [
+    {
+     "translate": "rarity.core.5",
+     "color": "#FFCC00"
+    },
+    {
+     "text": " ★★★★★",
+     "color": "#FFCC00"
+    }
+   ]
+  },
+  {
+   "translate": "text.apotheosis.dot_prefix",
+   "with": [
+    {
+     "translate": "affix.apotheosis.target.hurt_self",
+     "with": [
+      {
+       "translate": "potion.withDuration",
+       "with": [
+        {
+         "translate": "effect.minecraft.resistance"
+        },
+        "00:05"
+       ],
+       "color": "blue"
+      }
+     ],
+     "extra": [
+      " ",
+      {
+       "translate": "affix.apotheosis.cooldown",
+       "with": [
+        "00:12"
+       ]
+      }
+     ]
+    }
+   ],
+   "color": "yellow"
+  },
+  {
+   "translate": "text.apotheosis.dot_prefix",
+   "with": [
+    {
+     "translate": "affix.apotheosis:damage_reduction.desc",
+     "with": [
+      {
+       "translate": "misc.apotheosis.explosion"
+      },
+      "25"
+     ]
+    }
+   ],
+   "color": "yellow"
+  },
+  {
+   "translate": "text.apotheosis.star_prefix",
+   "with": [
+    {
+     "translate": "affix.apotheosis:damage_reduction.desc",
+     "with": [
+      {
+       "translate": "misc.apotheosis.magic"
+      },
+      "20"
+     ]
+    }
+   ],
+   "color": "yellow"
+  },
+  {
+   "translate": "text.apotheosis.dot_prefix",
+   "with": [
+    {
+     "translate": "affix.apotheosis:durable.desc",
+     "with": [
+      65
+     ]
+    }
+   ],
+   "color": "yellow"
+  },
+  {
+   "translate": "text.apotheosis.dot_prefix",
+   "with": [
+    {
+     "translate": "text.apotheosis.touched_by_malice",
+     "with": [
+      "1"
+     ]
+    }
+   ],
+   "color": "red"
+  },
+  {
+   "translate": "item.power.level",
+   "with": [
+    9
+   ],
+   "color": "blue"
+  },
+  {
+   "translate": "modern_enchantments_limiter.tooltip.enchantment_limit",
+   "with": [
+    0,
+    5
+   ],
+   "color": "#55FFFF"
+  },
+  "",
+  {
+   "translate": "item.modifiers.chest",
+   "color": "gray"
+  },
+  {
+   "text": "",
+   "extra": [
+    "§f𜴁 ",
+    {
+     "text": "+5.4 Armor",
+     "color": "blue"
+    }
+   ]
+  },
+  {
+   "text": "",
+   "extra": [
+    "§f𜴠 ",
+    {
+     "text": "+35% Arcane Spell Power",
+     "color": "blue"
+    }
+   ]
+  },
+  {
+   "text": "",
+   "extra": [
+    "§f𜴝 ",
+    {
+     "text": "+3% Spell Haste",
+     "color": "blue"
+    }
+   ]
+  },
+  {
+   "text": "",
+   "extra": [
+    "§f𜴉 ",
+    {
+     "text": "+19 Max Health",
+     "color": "#7A7AF9"
+    }
+   ]
+  },
+  {
+   "translate": "neoforge.modifier.plus",
+   "with": [
+    {
+     "translate": "neoforge.value.percent",
+     "with": [
+      "34"
+     ]
+    },
+    {
+     "translate": "apothic_attributes:healing_received"
+    }
+   ],
+   "extra": [
+    ""
+   ],
+   "color": "blue"
+  },
+  {
+   "translate": "neoforge.modifier.bool",
+   "with": [
+    {
+     "translate": "neoforge.value.boolean.enable"
+    },
+    {
+     "translate": "apothic_attributes:elytra_flight"
+    }
+   ],
+   "extra": [
+    ""
+   ],
+   "color": "blue"
+  },
+  {
+   "text": "",
+   "extra": [
+    "§f𜴌 ",
+    {
+     "text": "-46% Gravity",
+     "color": "gray"
+    }
+   ]
+  },
+  "APOTH_SOCKET_MARKER",
+  " ",
+  {
+   "translate": "equipment_set.armory_rpgs.astral",
+   "extra": [
+    " (1/4)"
+   ],
+   "color": "gold"
+  },
+  {
+   "text": " ",
+   "extra": [
+    {
+     "translate": "item.armory_rpgs.astral_robe_head",
+     "color": "dark_gray"
+    }
+   ]
+  },
+  {
+   "text": " ",
+   "extra": [
+    {
+     "translate": "item.armory_rpgs.astral_robe_chest",
+     "color": "dark_gray"
+    }
+   ]
+  },
+  {
+   "text": " ",
+   "extra": [
+    {
+     "translate": "item.armory_rpgs.astral_robe_legs",
+     "color": "gray"
+    }
+   ]
+  },
+  {
+   "text": " ",
+   "extra": [
+    {
+     "translate": "item.armory_rpgs.astral_robe_feet",
+     "color": "dark_gray"
+    }
+   ]
+  },
+  {
+   "translate": "equipment_set.logic.bonus.count",
+   "with": [
+    2
+   ],
+   "extra": [
+    "§f󰄚§r+10% §f𜴠§r Arcane Spell Power§r"
+   ],
+   "color": "dark_gray"
+  },
+  {
+   "translate": "equipment_set.logic.bonus.count",
+   "with": [
+    4
+   ],
+   "extra": [
+    "Arcane Beam releases 2 additional times"
+   ],
+   "color": "dark_gray"
+  },
+  {
+   "translate": "durabilitytooltip.info.numbers.durability_hint",
+   "with": [
+    {
+     "translate": "durabilitytooltip.info.numbers.full_durability",
+     "with": [
+      {
+       "text": "640",
+       "color": "gray"
+      }
+     ],
+     "color": "gray"
+    }
+   ],
+   "color": "gray"
+  }
+ ],
+ "gatherLowestKinds": [
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "component:dev.shadowsoffire.apotheosis.client.SocketTooltipRenderer$SocketComponent",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text"
+ ]
+}

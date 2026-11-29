@@ -1,0 +1,284 @@
+package com.drehverschluss.statscope.client;
+
+import com.drehverschluss.statscope.Statscope;
+import com.drehverschluss.statscope.core.cache.TooltipCache;
+import com.drehverschluss.statscope.core.data.CompatProvider;
+import com.drehverschluss.statscope.core.model.TooltipModel;
+import com.drehverschluss.statscope.core.style.StyleDef;
+import com.drehverschluss.statscope.client.render.FontMeasure;
+import com.drehverschluss.statscope.core.view.TextView;
+import com.drehverschluss.statscope.core.view.hybrid.HybridLayout;
+import com.drehverschluss.statscope.core.view.hybrid.HybridView;
+import net.minecraft.client.gui.Font;
+import com.mojang.datafixers.util.Either;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EquipmentSlotGroup;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.tooltip.TooltipComponent;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.client.ClientTooltipFlag;
+import net.neoforged.neoforge.client.event.AddAttributeTooltipsEvent;
+import net.neoforged.neoforge.client.event.GatherSkippedAttributeTooltipsEvent;
+import net.neoforged.neoforge.client.event.RenderTooltipEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.AttributeTooltipContext;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * The tooltip events (concept 4.7).
+ * <ol>
+ * <li>{@link GatherSkippedAttributeTooltipsEvent} (LOWEST): for equipment, and only when GatherComponents is sure to
+ *     follow (render thread, player set, {@link ClientTooltipFlag}), remember the skips of other mods and hide NeoForge's
+ *     attribute lines. Apotheosis' gem skips are ignored on purpose (gems count to the total).</li>
+ * <li>{@link AddAttributeTooltipsEvent} (LOWEST): put an invisible marker where the attribute lines were. It tells
+ *     GatherComponents that the attributes were taken over for exactly this text, and Better Combat finds its
+ *     "item.modifiers" anchor for "Two-Handed".</li>
+ * <li>{@link RenderTooltipEvent.GatherComponents} (LOWEST): rebuild the content (index 0 stays), cached.</li>
+ * </ol>
+ */
+public final class TooltipHandler {
+    /** Invisible marker line (translation is empty); key starts with "item.modifiers" for Better Combat. */
+    public static final String MARKER_KEY = "item.modifiers.statscope";
+    private static final long PLAYER_TTL_MS = 750;
+
+    /**
+     * Cached result: the model (for the dump) and the finished elements without index 0.
+     *
+     * @param layout shared layout of the drawn hybrid view, or null for the text view
+     */
+    public record Built(TooltipModel model, List<Either<FormattedText, TooltipComponent>> elements, @Nullable HybridLayout layout) {}
+
+    private static final TooltipCache<Built> CACHE = new TooltipCache<>(64, System::currentTimeMillis);
+    private static final Map<ItemStack, AttributeReader.Skips> PENDING = new IdentityHashMap<>();
+    /** Tooltips whose drawn components failed: they keep the text view until the next reload. */
+    private static final Set<TooltipCache.Key> FAILED = new HashSet<>();
+    private static ItemStack insideAddAttributes;
+    /** Set by the dump command: Statscope stays out of the way. */
+    static boolean bypass;
+    /** Debug slot: last result per stack (dump) and the elements seen while bypassing. */
+    @Nullable
+    static Built lastBuilt;
+    @Nullable
+    static List<Either<FormattedText, TooltipComponent>> lastBypassElements;
+    static long buildNanos, buildCount;
+
+    private TooltipHandler() {}
+
+
+    static void register() {
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, GatherSkippedAttributeTooltipsEvent.class, TooltipHandler::onGatherSkipped);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, AddAttributeTooltipsEvent.class, e -> insideAddAttributes = e.getStack());
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, AddAttributeTooltipsEvent.class, TooltipHandler::onAddAttributes);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, RenderTooltipEvent.GatherComponents.class, TooltipHandler::onGather);
+    }
+
+    public static void invalidate() {
+        CACHE.invalidate();
+        FAILED.clear();
+        EquipmentDetector.invalidate();
+        lastBuilt = null;
+    }
+
+    public static TooltipCache<Built> cache() {
+        return CACHE;
+    }
+
+    // ------------------------------------------------------------------------------------------------ 1. skips
+
+    private static void onGatherSkipped(GatherSkippedAttributeTooltipsEvent e) {
+        try {
+            AttributeTooltipContext ctx = e.getContext();
+            ItemStack stack = e.getStack();
+            if (bypass || !StatscopeConfig.ENABLED.get() || e.isSkippingAll()) return;
+            if (!Minecraft.getInstance().isSameThread() || ctx.player() == null || !(ctx.flag() instanceof ClientTooltipFlag)) return;
+            // a second query for the same stack from inside AddAttributeTooltipsEvent (Curios asks for its ring lines): leave it alone
+            if (insideAddAttributes == stack) return;
+            EquipmentDetector.Equipment eq = EquipmentDetector.detect(stack);
+            if (eq == null) return;
+            Set<ResourceLocation> exempt = new HashSet<>();
+            for (CompatProvider p : CompatManager.active()) p.exemptSkippedIds(stack, exempt::add);
+            Set<ResourceLocation> ids = new HashSet<>();
+            Set<EquipmentSlotGroup> groups = new HashSet<>();
+            for (EquipmentSlotGroup g : EquipmentSlotGroup.values()) {
+                if (e.isSkipped(g)) {
+                    groups.add(g);
+                    continue;
+                }
+                stack.forEachModifier(g, (attr, mod) -> {
+                    if (e.isSkipped(mod.id()) && !exempt.contains(mod.id())) ids.add(mod.id());
+                });
+            }
+            if (PENDING.size() > 16) PENDING.clear();
+            PENDING.put(stack, new AttributeReader.Skips(Set.copyOf(ids), Set.copyOf(groups)));
+            if (eq.template().equals("jewelry")) {
+                // jewelry: hide the groups one by one instead of skipAll, so Curios still writes its "When worn as ring:" lines
+                for (EquipmentSlotGroup g : EquipmentSlotGroup.values()) e.skipGroup(g);
+            } else {
+                e.setSkipAll(true);
+            }
+        } catch (Throwable t) {
+            failOnce(t);
+        }
+    }
+
+    private static void onAddAttributes(AddAttributeTooltipsEvent e) {
+        insideAddAttributes = null;
+        if (!bypass && PENDING.containsKey(e.getStack()) && e.shouldShow()) {
+            e.addTooltipLines(Component.translatable(MARKER_KEY));
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ 3. rebuild
+
+    private static void onGather(RenderTooltipEvent.GatherComponents e) {
+        List<Either<FormattedText, TooltipComponent>> list = e.getTooltipElements();
+        if (bypass) {
+            lastBypassElements = List.copyOf(list);
+            return;
+        }
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            Player player = mc.player;
+            ItemStack stack = e.getItemStack();
+            if (!StatscopeConfig.ENABLED.get() || player == null || stack.isEmpty() || list.size() < 2) return;
+            EquipmentDetector.Equipment eq = EquipmentDetector.detect(stack);
+            if (eq == null) return;
+            boolean takenOver = containsMarker(list);
+            AttributeReader.Skips skips = takenOver ? pendingSkips(stack) : null;
+            boolean alt = StatscopeKeys.isDown(StatscopeKeys.ABILITIES), ctrl = StatscopeKeys.isDown(StatscopeKeys.INFO);
+            boolean advanced = mc.options.advancedItemTooltips;
+            StyleDef style = RulesLoader.style();
+            TooltipCache.Key key = new TooltipCache.Key(ItemStack.hashItemAndComponents(stack), stack.getCount(), (alt ? 1 : 0) | (ctrl ? 2 : 0),
+                advanced, mc.options.languageCode, RulesLoader.styleId() + "@" + mc.getWindow().getGuiScale(), list.size(), takenOver, CACHE.generation());
+            Built built = CACHE.get(key);
+            if (built != null && built.layout() != null && built.layout().failed()) {
+                // a component failed to draw: this tooltip falls back to the text view (until the next reload)
+                if (FAILED.size() > 256) FAILED.clear();
+                FAILED.add(key);
+                built = textView(built.model(), style, alt, ctrl);
+                CACHE.put(key, built, built.model().playerDependent() ? PLAYER_TTL_MS : -1);
+            }
+            if (built == null) {
+                long t0 = System.nanoTime();
+                TooltipFlag flag = advanced ? TooltipFlag.Default.ADVANCED : TooltipFlag.Default.NORMAL;
+                TooltipModel model = TooltipBuilder.build(stack, eq, list, skips, player, flag, alt, ctrl, style);
+                built = null;
+                if (style.hybrid() && !StatscopeConfig.SHOW_SECTION_LABELS.get() && !FAILED.contains(key)) {
+                    try {
+                        HybridView.Options opt = new HybridView.Options(alt, ctrl, StatscopeConfig.KEY_HINT.get() ? keyHint(model, style) : null,
+                            headerWidth(stack, list.get(0), mc.font), mc.getWindow().getGuiScale());
+                        HybridView.Result r = HybridView.build(model, style, opt, new FontMeasure(mc.font));
+                        built = new Built(model, List.copyOf(r.elements()), r.layout());
+                    } catch (Throwable t) {
+                        hybridFailed(t);
+                    }
+                }
+                if (built == null) built = textView(model, style, alt, ctrl);
+                CACHE.put(key, built, model.playerDependent() ? PLAYER_TTL_MS : -1);
+                buildNanos += System.nanoTime() - t0;
+                buildCount++;
+            }
+            lastBuilt = built;
+            Either<FormattedText, TooltipComponent> head = list.get(0);
+            list.clear();
+            list.add(head);
+            list.addAll(built.elements());
+        } catch (Throwable t) {
+            failOnce(t);
+        }
+    }
+
+    private static Built textView(TooltipModel model, StyleDef style, boolean alt, boolean ctrl) {
+        TextView.Options opt = new TextView.Options(alt, ctrl, StatscopeConfig.SHOW_SECTION_LABELS.get(),
+            StatscopeConfig.KEY_HINT.get() ? keyHint(model, style) : null);
+        return new Built(model, List.copyOf(TextView.build(model, style, opt)), null);
+    }
+
+    /**
+     * Width of the title line as the tooltip renderer lays it out: the title plus Tooltip Overhaul's indent (icon), and
+     * the rating line under it; without Tooltip Overhaul just the title (vanilla).
+     */
+    private static int headerWidth(ItemStack stack, Either<FormattedText, TooltipComponent> head, Font font) {
+        int title = head.left().map(font::width).orElse(0);
+        int inset = 0;
+        Component extra = null;
+        for (CompatProvider p : CompatManager.active()) {
+            int i = p.headerInset(stack);
+            if (i >= 0) {
+                inset = Math.max(inset, i);
+                if (extra == null) extra = p.headerExtra(stack);
+            }
+        }
+        int w = title + inset;
+        if (extra != null) w = Math.max(w, font.width(extra) + inset);
+        return w;
+    }
+
+    private static final Set<String> HYBRID_LOGGED = new HashSet<>();
+
+    private static void hybridFailed(Throwable t) {
+        if (HYBRID_LOGGED.add(t.toString())) {
+            Statscope.LOGGER.error("Statscope: building the hybrid view failed, this tooltip uses the text view: {}", t.toString());
+            Statscope.LOGGER.debug("Statscope: stack trace of the failed hybrid view", t);
+        }
+    }
+
+    private static boolean containsMarker(List<Either<FormattedText, TooltipComponent>> list) {
+        for (Either<FormattedText, TooltipComponent> el : list) {
+            if (el.left().isPresent() && el.left().get() instanceof Component c && c.getContents() instanceof TranslatableContents tc
+                && tc.getKey().equals(MARKER_KEY)) return true;
+        }
+        return false;
+    }
+
+    private static AttributeReader.Skips pendingSkips(ItemStack stack) {
+        AttributeReader.Skips s = PENDING.get(stack);
+        if (s != null) return s;
+        for (Map.Entry<ItemStack, AttributeReader.Skips> en : PENDING.entrySet()) {
+            if (ItemStack.isSameItemSameComponents(en.getKey(), stack)) return en.getValue();
+        }
+        return AttributeReader.Skips.NONE;
+    }
+
+    @Nullable
+    private static Component keyHint(TooltipModel model, StyleDef style) {
+        List<Component> parts = new ArrayList<>(2);
+        if (model.hasContent(com.drehverschluss.statscope.core.model.Visibility.ALT)) {
+            parts.add(Component.translatable("statscope.hint.abilities", keyName(StatscopeKeys.ABILITIES, style)));
+        }
+        if (model.hasContent(com.drehverschluss.statscope.core.model.Visibility.CTRL)) {
+            parts.add(Component.translatable("statscope.hint.info", keyName(StatscopeKeys.INFO, style)));
+        }
+        if (parts.isEmpty()) return null;
+        var c = Component.empty();
+        for (int i = 0; i < parts.size(); i++) {
+            if (i > 0) c.append(" · ");
+            c.append(parts.get(i));
+        }
+        return c.withStyle(net.minecraft.network.chat.Style.EMPTY.withColor(style.hybrid() ? style.hybridColors().status() : style.colors().hint()));
+    }
+
+    private static Component keyName(net.minecraft.client.KeyMapping mapping, StyleDef style) {
+        return style.hybrid() && style.footer().shortKeyNames() ? StatscopeKeys.shortName(mapping) : StatscopeKeys.name(mapping);
+    }
+
+    private static boolean failed;
+
+    private static void failOnce(Throwable t) {
+        if (failed) return;
+        failed = true;
+        Statscope.LOGGER.error("Statscope: tooltip rebuild failed, the tooltip stays as it is: {}", t.toString(), t);
+    }
+}

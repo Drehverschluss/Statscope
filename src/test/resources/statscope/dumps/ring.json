@@ -1,0 +1,58 @@
+{
+ "source": "Konzept/Phase1-Dumps/ring.json (ItemTooltipEvent LOWEST, component trees only)",
+ "lines": [
+  {
+   "text": "",
+   "extra": [
+    {
+     "translate": "item.jewelry.netherite_ruby_ring",
+     "color": "#FFCC00"
+    }
+   ],
+   "color": "yellow"
+  },
+  {
+   "text": "",
+   "extra": [
+    {
+     "translate": "rarity.core.5",
+     "color": "#FFCC00"
+    },
+    {
+     "text": " ★★★★★",
+     "color": "#FFCC00"
+    }
+   ]
+  },
+  {
+   "translate": "item.power.level",
+   "with": [
+    1
+   ],
+   "color": "blue"
+  },
+  "",
+  {
+   "translate": "item.modifiers.any",
+   "color": "gray"
+  },
+  {
+   "text": "",
+   "extra": [
+    "§f𜴃 ",
+    {
+     "text": "+8% Attack Damage",
+     "color": "blue"
+    }
+   ]
+  }
+ ],
+ "gatherLowestKinds": [
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text"
+ ]
+}

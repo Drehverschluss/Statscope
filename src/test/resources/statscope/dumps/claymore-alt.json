@@ -1,0 +1,453 @@
+{
+ "source": "Konzept/Phase1-Dumps/claymore-alt.json (ItemTooltipEvent LOWEST, component trees only)",
+ "lines": [
+  {
+   "text": "",
+   "extra": [
+    {
+     "translate": "misc.apotheosis.affix_name.three",
+     "with": [
+      {
+       "translate": "affix.apotheosis:melee/attribute/forceful"
+      },
+      {
+       "translate": "item.paladins.netherite_claymore"
+      },
+      {
+       "translate": "affix.apotheosis:melee/mob_effect/sophisticated.suffix"
+      }
+     ],
+     "italic": false,
+     "color": "#ED7014"
+    }
+   ],
+   "color": "yellow"
+  },
+  {
+   "text": "",
+   "extra": [
+    {
+     "translate": "rarity.core.5",
+     "color": "#FFCC00"
+    },
+    {
+     "text": " ★★★★★",
+     "color": "#FFCC00"
+    }
+   ]
+  },
+  {
+   "translate": "text.apotheosis.dot_prefix",
+   "with": [
+    {
+     "translate": "affix.apotheosis.target.attack_self",
+     "with": [
+      {
+       "translate": "potion.withDuration",
+       "with": [
+        {
+         "translate": "potion.withAmplifier",
+         "with": [
+          {
+           "translate": "effect.minecraft.speed"
+          },
+          {
+           "translate": "potion.potency.1"
+          }
+         ]
+        },
+        "00:30"
+       ],
+       "color": "blue"
+      }
+     ],
+     "extra": [
+      " ",
+      {
+       "translate": "affix.apotheosis.cooldown",
+       "with": [
+        "00:15"
+       ]
+      },
+      " ",
+      {
+       "translate": "affix.apotheosis.stacking"
+      }
+     ]
+    }
+   ],
+   "color": "yellow"
+  },
+  {
+   "translate": "text.apotheosis.dot_prefix",
+   "with": [
+    {
+     "translate": "affix.apotheosis.target.attack_target",
+     "with": [
+      {
+       "translate": "potion.withDuration",
+       "with": [
+        {
+         "translate": "potion.withAmplifier",
+         "with": [
+          {
+           "translate": "effect.minecraft.weakness"
+          },
+          {
+           "translate": "potion.potency.1"
+          }
+         ]
+        },
+        "00:07"
+       ],
+       "color": "red"
+      }
+     ],
+     "extra": [
+      " ",
+      {
+       "translate": "affix.apotheosis.cooldown",
+       "with": [
+        "00:15"
+       ]
+      }
+     ]
+    }
+   ],
+   "color": "yellow"
+  },
+  {
+   "translate": "text.apotheosis.dot_prefix",
+   "with": [
+    {
+     "translate": "affix.apotheosis.target.attack_self",
+     "with": [
+      {
+       "translate": "potion.withDuration",
+       "with": [
+        {
+         "translate": "potion.withAmplifier",
+         "with": [
+          {
+           "translate": "effect.apothic_attributes.knowledge"
+          },
+          {
+           "translate": "potion.potency.1"
+          }
+         ]
+        },
+        "00:34"
+       ],
+       "color": "blue"
+      }
+     ],
+     "extra": [
+      " ",
+      {
+       "translate": "affix.apotheosis.cooldown",
+       "with": [
+        "00:20"
+       ]
+      },
+      " ",
+      {
+       "translate": "affix.apotheosis.stacking"
+      }
+     ]
+    }
+   ],
+   "color": "yellow"
+  },
+  {
+   "translate": "text.apotheosis.dot_prefix",
+   "with": [
+    {
+     "translate": "affix.apotheosis:melee/cleaving.desc",
+     "with": [
+      "50",
+      5
+     ]
+    }
+   ],
+   "color": "yellow"
+  },
+  {
+   "translate": "text.apotheosis.dot_prefix",
+   "with": [
+    {
+     "translate": "affix.apotheosis:melee/thunderstruck.desc",
+     "with": [
+      "7"
+     ]
+    }
+   ],
+   "color": "yellow"
+  },
+  {
+   "translate": "text.apotheosis.dot_prefix",
+   "with": [
+    {
+     "translate": "affix.apotheosis:melee/executing.desc",
+     "with": [
+      "25"
+     ]
+    }
+   ],
+   "color": "yellow"
+  },
+  {
+   "translate": "text.apotheosis.dot_prefix",
+   "with": [
+    {
+     "translate": "affix.apotheosis:durable.desc",
+     "with": [
+      66
+     ]
+    }
+   ],
+   "color": "yellow"
+  },
+  {
+   "translate": "item.power.level",
+   "with": [
+    9
+   ],
+   "color": "blue"
+  },
+  {
+   "translate": "enchantment.minecraft.sharpness",
+   "extra": [
+    " ",
+    {
+     "translate": "enchantment.level.5"
+    }
+   ],
+   "color": "gray"
+  },
+  {
+   "text": "",
+   "extra": [
+    {
+     "translate": "enchantment.minecraft.sharpness.desc",
+     "color": "dark_gray"
+    },
+    ""
+   ]
+  },
+  {
+   "translate": "modern_enchantments_limiter.tooltip.enchantment_limit",
+   "with": [
+    1,
+    5
+   ],
+   "color": "#55FFFF"
+  },
+  "",
+  {
+   "translate": "item.held.two_handed",
+   "color": "gray"
+  },
+  {
+   "translate": "item.modifiers.mainhand",
+   "color": "gray"
+  },
+  {
+   "text": "",
+   "extra": [
+    "§f𜴃 ",
+    {
+     "text": "30.7 Attack Damage",
+     "color": "gold"
+    }
+   ]
+  },
+  {
+   "text": "",
+   "extra": [
+    "§f𜴅 ",
+    {
+     "text": "1.78 Attack Speed",
+     "color": "gold"
+    }
+   ]
+  },
+  {
+   "text": "§f𜴀 ",
+   "extra": [
+    {
+     "translate": "attribute.modifier.equals.0",
+     "with": [
+      "3.25",
+      "Attack Range"
+     ]
+    }
+   ],
+   "color": "dark_green"
+  },
+  {
+   "text": "",
+   "extra": [
+    "§f𜴈 ",
+    {
+     "text": "+5.75 Luck",
+     "color": "blue"
+    }
+   ]
+  },
+  {
+   "text": "",
+   "extra": [
+    "§f𜴄 ",
+    {
+     "text": "+2 Attack Knockback",
+     "color": "blue"
+    }
+   ]
+  },
+  {
+   "text": "",
+   "extra": [
+    "§f𜵕 ",
+    {
+     "text": "+7.5 Cold Damage",
+     "color": "blue"
+    }
+   ]
+  },
+  {
+   "translate": "text.apotheosis.star_prefix",
+   "with": [
+    {
+     "translate": "neoforge.modifier.plus",
+     "with": [
+      {
+       "translate": "neoforge.value.percent",
+       "with": [
+        "55"
+       ]
+      },
+      {
+       "translate": "apothic_attributes:crit_damage"
+      }
+     ],
+     "extra": [
+      ""
+     ],
+     "color": "blue"
+    }
+   ],
+   "color": "blue"
+  },
+  "APOTH_SOCKET_MARKER",
+  "",
+  {
+   "translate": "spell.tooltip.container.access.spell",
+   "color": "gray"
+  },
+  {
+   "translate": "spell.tooltip.container.list.spell",
+   "extra": [
+    " "
+   ],
+   "color": "gray"
+  },
+  {
+   "text": " ",
+   "extra": [
+    {
+     "text": "",
+     "extra": [
+      {
+       "translate": "spell.rpg_series.flurry.name",
+       "bold": true
+      }
+     ],
+     "color": "gray",
+     "bold": true
+    }
+   ]
+  },
+  {
+   "text": "  ",
+   "extra": [
+    {
+     "translate": "Hold to unleash a rapid series of strikes, while also gaining momentum."
+    }
+   ],
+   "color": "gray"
+  },
+  {
+   "text": "  ",
+   "extra": [
+    "Channeled Over: 0,7 seconds"
+   ],
+   "color": "gold"
+  },
+  {
+   "text": "  ",
+   "extra": [
+    "Range: Melee distance"
+   ],
+   "color": "gold"
+  },
+  {
+   "text": "  ",
+   "extra": [
+    "Cooldown: 6,6 seconds (Scales with use)"
+   ],
+   "color": "gold"
+  },
+  {
+   "translate": "durabilitytooltip.info.numbers.durability_hint",
+   "with": [
+    {
+     "translate": "durabilitytooltip.info.numbers.full_durability",
+     "with": [
+      {
+       "text": "2031",
+       "color": "gray"
+      }
+     ],
+     "color": "gray"
+    }
+   ],
+   "color": "gray"
+  }
+ ],
+ "gatherLowestKinds": [
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "component:dev.shadowsoffire.apotheosis.client.SocketTooltipRenderer$SocketComponent",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text"
+ ]
+}

@@ -50,3 +50,43 @@ displayTest="IGNORE_ALL_VERSION"
     versionRange="[1.0.8,)"
     ordering="AFTER"
     side="CLIENT"
+
+[[dependencies.${mod_id}]]
+    # Optional: spells, passives and set bonuses
+    modId="spell_engine"
+    type="optional"
+    versionRange="[1.10.9,)"
+    ordering="AFTER"
+    side="CLIENT"
+
+[[dependencies.${mod_id}]]
+    # Optional: rarity tier in the type line
+    modId="raritycore"
+    type="optional"
+    versionRange="[1211.14.9,)"
+    ordering="AFTER"
+    side="CLIENT"
+
+[[dependencies.${mod_id}]]
+    # Optional: power level of scaled items
+    modId="dungeon_difficulty"
+    type="optional"
+    versionRange="[3.9.2,)"
+    ordering="AFTER"
+    side="CLIENT"
+
+[[dependencies.${mod_id}]]
+    # Optional: integrity of worn items
+    modId="afterwear"
+    type="optional"
+    versionRange="[1.2.1,)"
+    ordering="AFTER"
+    side="CLIENT"
+
+[[dependencies.${mod_id}]]
+    # Optional: attributes of curios (rings, necklaces) for the core stat
+    modId="curios"
+    type="optional"
+    versionRange="[9.5.1,)"
+    ordering="AFTER"
+    side="CLIENT"

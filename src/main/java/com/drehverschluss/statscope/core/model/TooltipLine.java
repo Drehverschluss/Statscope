@@ -1,0 +1,67 @@
+package com.drehverschluss.statscope.core.model;
+
+import com.mojang.datafixers.util.Either;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.world.inventory.tooltip.TooltipComponent;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * One line of the Statscope model.
+ *
+ * @param content       text or tooltip component
+ * @param source        mod id the line comes from ("statscope" for lines built by Statscope itself)
+ * @param ruleId        rule that assigned it (data lines: the builder, e.g. "data:attributes")
+ * @param originalIndex index in the original tooltip list, -1 for data lines
+ * @param attribute     structured attribute data, only for attribute lines
+ * @param join          joined into the first line of its section (type line)
+ * @param order         sort key inside the section (stable sort)
+ * @param drop          set when the original line is not shown (blank, replaced, dropped)
+ * @param payload       structured data for the drawn views, or null
+ */
+public record TooltipLine(Either<FormattedText, TooltipComponent> content, SectionId section, Origin origin, String source,
+                          String ruleId, Visibility visibility, int originalIndex, @Nullable AttributeEntry attribute,
+                          boolean join, int order, @Nullable DropReason drop, @Nullable Payload payload) {
+
+    public static TooltipLine data(Component text, SectionId section, String source, String ruleId, Visibility visibility) {
+        return new TooltipLine(Either.left(text), section, Origin.DATA, source, ruleId, visibility, -1, null, false, 0, null, null);
+    }
+
+    public static TooltipLine data(TooltipComponent comp, SectionId section, String source, String ruleId, Visibility visibility) {
+        return new TooltipLine(Either.right(comp), section, Origin.DATA, source, ruleId, visibility, -1, null, false, 0, null, null);
+    }
+
+    public TooltipLine withAttribute(AttributeEntry entry) {
+        return new TooltipLine(content, section, origin, source, ruleId, visibility, originalIndex, entry, join, order, drop, payload);
+    }
+
+    public TooltipLine withJoin(boolean j) {
+        return new TooltipLine(content, section, origin, source, ruleId, visibility, originalIndex, attribute, j, order, drop, payload);
+    }
+
+    public TooltipLine withOrder(int o) {
+        return new TooltipLine(content, section, origin, source, ruleId, visibility, originalIndex, attribute, join, o, drop, payload);
+    }
+
+    public TooltipLine withPayload(@Nullable Payload p) {
+        return new TooltipLine(content, section, origin, source, ruleId, visibility, originalIndex, attribute, join, order, drop, p);
+    }
+
+    public TooltipLine withVisibility(Visibility v) {
+        return new TooltipLine(content, section, origin, source, ruleId, v, originalIndex, attribute, join, order, drop, payload);
+    }
+
+    public boolean isText() {
+        return content.left().isPresent();
+    }
+
+    /** Text of the line as a component; null for tooltip components. */
+    @Nullable
+    public Component text() {
+        return content.left().map(t -> t instanceof Component c ? c : Component.literal(t.getString())).orElse(null);
+    }
+
+    public String plain() {
+        return content.map(FormattedText::getString, c -> "<" + c.getClass().getName() + ">");
+    }
+}

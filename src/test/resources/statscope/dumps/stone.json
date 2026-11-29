@@ -1,0 +1,31 @@
+{
+ "source": "Konzept/Phase1-Dumps/stone.json (ItemTooltipEvent LOWEST, component trees only)",
+ "lines": [
+  {
+   "text": "",
+   "extra": [
+    {
+     "translate": "block.minecraft.stone"
+    }
+   ],
+   "color": "white"
+  },
+  {
+   "text": "",
+   "extra": [
+    {
+     "translate": "rarity.core.1",
+     "color": "#CCCCCC"
+    },
+    {
+     "text": " ★",
+     "color": "#CCCCCC"
+    }
+   ]
+  }
+ ],
+ "gatherLowestKinds": [
+  "text",
+  "text"
+ ]
+}

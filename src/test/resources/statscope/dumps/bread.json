@@ -1,0 +1,32 @@
+{
+ "source": "Konzept/Phase1-Dumps/bread.json (ItemTooltipEvent LOWEST, component trees only)",
+ "lines": [
+  {
+   "text": "",
+   "extra": [
+    {
+     "translate": "item.minecraft.bread",
+     "color": "#55FF55"
+    }
+   ],
+   "color": "white"
+  },
+  {
+   "text": "",
+   "extra": [
+    {
+     "translate": "rarity.core.2",
+     "color": "#55FF55"
+    },
+    {
+     "text": " ★★",
+     "color": "#55FF55"
+    }
+   ]
+  }
+ ],
+ "gatherLowestKinds": [
+  "text",
+  "text"
+ ]
+}

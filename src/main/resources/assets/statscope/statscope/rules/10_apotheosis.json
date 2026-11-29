@@ -1,0 +1,41 @@
+{
+  "format": 1,
+  "affix_sections": {
+    "codec_types": {
+      "apotheosis:damage_reduction": "resistances",
+      "apotheosis:attribute": "affixes",
+      "apotheosis:multi_attr": "affixes"
+    },
+    "affix_types": {
+      "stat": "affixes",
+      "basic_effect": "effects",
+      "ability": "legendary"
+    }
+  },
+  "line_rules": [
+    { "id": "apotheosis_affix", "source": "apotheosis",
+      "match": { "key_pattern": "^text\\.apotheosis\\.(dot|star)_prefix$", "scope": "outer" },
+      "section": "effects", "priority": 10, "replaced_by": "apotheosis:affixes" },
+    { "id": "apotheosis_star_attribute", "source": "apotheosis",
+      "match": { "key_pattern": "^(neoforge\\.modifier\\.|attribute\\.modifier\\.)", "scope": "tree",
+                 "outer_key_pattern": "^text\\.apotheosis\\.star_prefix$" },
+      "section": "affixes", "priority": 15, "replaced_by": "statscope:attributes" },
+    { "id": "apotheosis_durability_bonus", "source": "apotheosis",
+      "match": { "key": "affix.apotheosis:durable.desc", "scope": "tree" },
+      "section": "footer", "priority": 20, "order": 20, "replaced_by": "apotheosis:durability_bonus" },
+    { "id": "apotheosis_malice_marker", "source": "apotheosis",
+      "match": { "key": "text.apotheosis.malice_marker", "scope": "outer" }, "section": "malice", "priority": 20 },
+    { "id": "apotheosis_touched_by_malice", "source": "apotheosis",
+      "match": { "key": "text.apotheosis.touched_by_malice", "scope": "tree" }, "section": "malice", "priority": 20 },
+    { "id": "apotheosis_tutorial", "source": "apotheosis",
+      "match": { "key_prefix": "text.apotheosis.world_tier_tutorial", "scope": "outer" }, "section": "other", "priority": 20 },
+    { "id": "apotheosis_sockets", "source": "apotheosis",
+      "match": { "component_class": "dev.shadowsoffire.apotheosis.client.SocketTooltipRenderer$SocketComponent" },
+      "section": "sockets", "replaced_by": "apotheosis:sockets" },
+    { "id": "apotheosis_stoneforming", "source": "apotheosis",
+      "match": { "component_class": "dev.shadowsoffire.apotheosis.client.StoneformingTooltipRenderer$StoneformingComponent" },
+      "section": "legendary", "order": 100 },
+    { "id": "apotheosis_raw_marker", "source": "apotheosis",
+      "match": { "literal_pattern": "^(• )?APOTH_(SOCKET|STONEFORMING)_MARKER$" }, "section": "sockets" }
+  ]
+}

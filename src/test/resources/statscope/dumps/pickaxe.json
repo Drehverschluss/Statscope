@@ -1,0 +1,210 @@
+{
+ "source": "Konzept/Phase1-Dumps/pickaxe.json (ItemTooltipEvent LOWEST, component trees only)",
+ "lines": [
+  {
+   "text": "",
+   "extra": [
+    {
+     "translate": "misc.apotheosis.affix_name.three",
+     "with": [
+      {
+       "translate": "affix.apotheosis:breaker/ability/stoneforming"
+      },
+      {
+       "translate": "item.minecraft.diamond_pickaxe"
+      },
+      {
+       "translate": "affix.apotheosis:breaker/enchantment/prosperous.suffix"
+      }
+     ],
+     "italic": false,
+     "color": "#ED7014"
+    }
+   ],
+   "color": "white"
+  },
+  {
+   "text": "",
+   "extra": [
+    {
+     "translate": "rarity.core.5",
+     "color": "#FFCC00"
+    },
+    {
+     "text": " ★★★★★",
+     "color": "#FFCC00"
+    }
+   ]
+  },
+  {
+   "translate": "text.apotheosis.dot_prefix",
+   "with": [
+    {
+     "translate": "affix.apotheosis:breaker/effect/omnetic.desc",
+     "with": [
+      {
+       "translate": "misc.apotheosis.netherite"
+      }
+     ]
+    }
+   ],
+   "color": "yellow"
+  },
+  {
+   "translate": "text.apotheosis.dot_prefix",
+   "with": [
+    {
+     "translate": "bonus.apotheosis:enchantment.desc.mustExist",
+     "with": [
+      4,
+      {
+       "translate": "misc.apotheosis.level.many"
+      },
+      {
+       "translate": "enchantment.minecraft.fortune"
+      }
+     ],
+     "color": "green"
+    }
+   ],
+   "color": "yellow"
+  },
+  {
+   "translate": "text.apotheosis.dot_prefix",
+   "with": [
+    "APOTH_STONEFORMING_MARKER"
+   ],
+   "color": "yellow"
+  },
+  {
+   "translate": "text.apotheosis.dot_prefix",
+   "with": [
+    {
+     "translate": "affix.apotheosis:durable.desc",
+     "with": [
+      68
+     ]
+    }
+   ],
+   "color": "yellow"
+  },
+  {
+   "translate": "item.power.level",
+   "with": [
+    1
+   ],
+   "color": "blue"
+  },
+  {
+   "translate": "modern_enchantments_limiter.tooltip.enchantment_limit",
+   "with": [
+    0,
+    4
+   ],
+   "color": "#55FFFF"
+  },
+  "",
+  {
+   "translate": "item.modifiers.mainhand",
+   "color": "gray"
+  },
+  {
+   "text": "",
+   "extra": [
+    "§f𜴃 ",
+    {
+     "text": "5 Attack Damage",
+     "color": "dark_green"
+    }
+   ]
+  },
+  {
+   "text": "",
+   "extra": [
+    "§f𜴅 ",
+    {
+     "text": "1.2 Attack Speed",
+     "color": "dark_green"
+    }
+   ]
+  },
+  {
+   "text": "",
+   "extra": [
+    "§f𜴐 ",
+    {
+     "text": "+2.5 Block Interaction Range",
+     "color": "blue"
+    }
+   ]
+  },
+  {
+   "text": "",
+   "extra": [
+    "§f𜵐 ",
+    {
+     "text": "+65% Mining Speed",
+     "color": "blue"
+    }
+   ]
+  },
+  {
+   "text": "",
+   "extra": [
+    "§f𜵑 ",
+    {
+     "text": "+62% Experience Gained",
+     "color": "blue"
+    }
+   ]
+  },
+  {
+   "text": "",
+   "extra": [
+    "§f󰄋 ",
+    {
+     "text": "+0.72 Submerged Mining Speed",
+     "color": "blue"
+    }
+   ]
+  },
+  "APOTH_SOCKET_MARKER",
+  {
+   "translate": "durabilitytooltip.info.numbers.durability_hint",
+   "with": [
+    {
+     "translate": "durabilitytooltip.info.numbers.full_durability",
+     "with": [
+      {
+       "text": "1561",
+       "color": "gray"
+      }
+     ],
+     "color": "gray"
+    }
+   ],
+   "color": "gray"
+  }
+ ],
+ "gatherLowestKinds": [
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "component:dev.shadowsoffire.apotheosis.client.StoneformingTooltipRenderer$StoneformingComponent",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "text",
+  "component:dev.shadowsoffire.apotheosis.client.SocketTooltipRenderer$SocketComponent",
+  "text"
+ ]
+}

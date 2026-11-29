@@ -1,0 +1,109 @@
+{
+  "format": 1,
+  "categories": {
+    "apotheosis": {
+      "apotheosis:melee_weapon": "melee",
+      "apotheosis:trident": "melee",
+      "apotheosis:bow": "ranged",
+      "apotheosis:helmet": "armor",
+      "apotheosis:chestplate": "armor",
+      "apotheosis:leggings": "armor",
+      "apotheosis:boots": "armor",
+      "apotheosis:shield": "shield",
+      "apotheosis:breaker": "tool",
+      "apotheosis:shears": "tool"
+    },
+    "tags": [
+      { "tag": "statscope:template/melee", "template": "melee" },
+      { "tag": "statscope:template/ranged", "template": "ranged" },
+      { "tag": "statscope:template/caster_weapon", "template": "caster_weapon" },
+      { "tag": "statscope:template/armor", "template": "armor" },
+      { "tag": "statscope:template/caster_armor", "template": "caster_armor" },
+      { "tag": "statscope:template/shield", "template": "shield" },
+      { "tag": "statscope:template/jewelry", "template": "jewelry" },
+      { "tag": "statscope:template/tool", "template": "tool" },
+      { "tag": "c:tools/shield", "template": "shield" },
+      { "tag": "c:tools/bow", "template": "ranged" },
+      { "tag": "c:tools/crossbow", "template": "ranged" },
+      { "tag": "c:tools/ranged_weapon", "template": "ranged" },
+      { "tag": "c:tools/trident", "template": "melee" },
+      { "tag": "c:tools/melee_weapon", "template": "melee" },
+      { "tag": "c:tools/mining_tool", "template": "tool" },
+      { "tag": "c:armors", "template": "armor" },
+      { "tag": "curios:ring", "template": "jewelry" },
+      { "tag": "curios:necklace", "template": "jewelry" },
+      { "tag": "curios:bracelet", "template": "jewelry" },
+      { "tag": "curios:charm", "template": "jewelry" },
+      { "tag": "curios:belt", "template": "jewelry" },
+      { "tag": "accessories:ring", "template": "jewelry" },
+      { "tag": "accessories:necklace", "template": "jewelry" },
+      { "tag": "accessories:wrist", "template": "jewelry" },
+      { "tag": "accessories:charm", "template": "jewelry" },
+      { "tag": "accessories:belt", "template": "jewelry" },
+      { "tag": "c:tools", "template": "tool" }
+    ],
+    "caster": {
+      "school_attributes": [
+        "spell_power:arcane", "spell_power:fire", "spell_power:frost", "spell_power:healing",
+        "spell_power:lightning", "spell_power:soul"
+      ],
+      "upgrade": { "melee": "caster_weapon", "ranged": "caster_weapon", "armor": "caster_armor" }
+    }
+  },
+  "core_stats": {
+    "melee": [
+      { "attributes": ["minecraft:generic.attack_damage"] },
+      { "attributes": ["minecraft:generic.attack_speed"] },
+      { "attributes": ["critical_strike:chance", "apothic_attributes:crit_chance"] }
+    ],
+    "ranged": [
+      { "attributes": ["ranged_weapon:damage", "apothic_attributes:arrow_damage"] },
+      { "attributes": ["ranged_weapon:pull_time", "apothic_attributes:draw_speed"] }
+    ],
+    "caster_weapon": [
+      { "attributes": ["spell_power:arcane", "spell_power:fire", "spell_power:frost", "spell_power:healing",
+        "spell_power:lightning", "spell_power:soul"], "pick": "max" }
+    ],
+    "armor": [
+      { "attributes": ["minecraft:generic.armor"] },
+      { "attributes": ["minecraft:generic.armor_toughness"] }
+    ],
+    "caster_armor": [
+      { "attributes": ["spell_power:arcane", "spell_power:fire", "spell_power:frost", "spell_power:healing",
+        "spell_power:lightning", "spell_power:soul", "runelessrpg:max_mana"], "pick": "max" },
+      { "attributes": ["minecraft:generic.armor"] }
+    ],
+    "shield": [],
+    "jewelry": [
+      { "first_attribute": true }
+    ],
+    "tool": []
+  },
+  "line_rules": [
+    { "id": "statscope_marker", "source": "statscope",
+      "match": { "key": "item.modifiers.statscope", "scope": "outer" }, "drop": true, "priority": 100 },
+    { "id": "attribute_header", "source": "neoforge",
+      "match": { "key_prefix": "item.modifiers.", "scope": "outer" }, "section": "base", "block": {} },
+    { "id": "attribute_base_value", "source": "neoforge",
+      "match": { "key": "attribute.modifier.equals.0", "scope": "tree" },
+      "section": "base", "section_by_template": { "melee": "core" }, "priority": 5, "block": { "section": "base" } },
+    { "id": "attribute_modifier", "source": "neoforge",
+      "match": { "key_pattern": "^(neoforge\\.modifier\\.|attribute\\.modifier\\.)", "scope": "tree" },
+      "section": "base", "priority": 1, "block": {} },
+    { "id": "enchantment", "source": "minecraft",
+      "match": { "key_pattern": "^enchantment\\.[^.]+\\.[^.]+$", "scope": "outer" },
+      "section": "enchantments", "priority": 10, "block": { "visibility": "ctrl" } },
+    { "id": "armor_trim", "source": "minecraft",
+      "match": { "key": "item.minecraft.smithing_template.upgrade", "scope": "outer" },
+      "section": "type", "order": 30, "block": {} },
+    { "id": "unbreakable", "source": "minecraft",
+      "match": { "key": "item.unbreakable", "scope": "outer" }, "section": "footer" },
+    { "id": "advanced_durability", "source": "minecraft",
+      "match": { "key": "item.durability", "scope": "outer" }, "section": "advanced" },
+    { "id": "advanced_components", "source": "minecraft",
+      "match": { "key": "item.components", "scope": "outer" }, "section": "advanced" },
+    { "id": "advanced_item_id", "source": "minecraft",
+      "match": { "style": { "color": "dark_gray" }, "literal_pattern": "^[a-z0-9_.-]+:[a-z0-9_/.-]+$" },
+      "section": "advanced" }
+  ]
+}

@@ -27,7 +27,16 @@ sourceSets.main.resources {
 }
 
 repositories {
-    // Add here additional repositories if required by some of the dependencies below.
+    // Apotheosis, Apothic Attributes, Placebo
+    exclusiveContent {
+        forRepository { maven { name = 'Shadows of Fire'; url = 'https://maven.shadowsoffire.dev/releases/' } }
+        filter { includeGroup 'dev.shadowsoffire' }
+    }
+    // Spell Engine, Spell Power, RarityCore, Curios
+    exclusiveContent {
+        forRepository { maven { name = 'Modrinth'; url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
+    }
 }
 
 base {
@@ -105,6 +114,12 @@ neoForge {
             sourceSet(sourceSets.main)
         }
     }
+
+    // JUnit 5 tests inside a FML test environment (must come after the mods block)
+    unitTest {
+        enable()
+        testedMod = mods."${mod_id}"
+    }
 }
 
 // Sets up a dependency configuration called 'localRuntime'.
@@ -116,8 +131,24 @@ configurations {
 }
 
 dependencies {
+    // Optional integrations, compile only (never shipped). Code that uses them lives in com.drehverschluss.statscope.compat.<mod>
+    compileOnly("dev.shadowsoffire:Apotheosis:${apotheosis_version}") { transitive = false }
+    compileOnly("dev.shadowsoffire:ApothicAttributes:${apothic_attributes_version}") { transitive = false }
+    compileOnly("dev.shadowsoffire:Placebo:${placebo_version}") { transitive = false }
+    compileOnly("maven.modrinth:spell-engine:${spell_engine_version}") { transitive = false }
+    compileOnly("maven.modrinth:spell-power:${spell_power_version}") { transitive = false }
+    compileOnly("maven.modrinth:raritycore:${raritycore_version}") { transitive = false }
+    compileOnly("maven.modrinth:curios:${curios_version}") { transitive = false }
+
     // Local test mods, only present in the dev runs
     localRuntime fileTree(dir: 'libs/test', include: '*.jar')
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.
