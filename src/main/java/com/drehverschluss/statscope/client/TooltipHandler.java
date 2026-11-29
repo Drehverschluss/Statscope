@@ -88,6 +88,8 @@ public final class TooltipHandler {
     /** Tooltips whose drawn components failed: they keep the text view until the next reload. */
     private static final Set<TooltipCache.Key> FAILED = new HashSet<>();
     private static ItemStack insideAddAttributes;
+    /** Set while a pinned tooltip of Tooltip Overhaul is built (phase 6.5): no comparison there. */
+    private static boolean pinnedBuilding;
     /** Set by the dump command: Statscope stays out of the way. */
     static boolean bypass;
     /** Debug slot: last result per stack (dump) and the elements seen while bypassing. */
@@ -215,7 +217,7 @@ public final class TooltipHandler {
             boolean advanced = mc.options.advancedItemTooltips;
             StyleDef style = RulesLoader.style();
             // comparison with the equipped item (phase 4): only while the compare key is held, never for the partner itself
-            CompareView.Mode mode = nested ? CompareView.Mode.OFF : StatscopeConfig.compareMode();
+            CompareView.Mode mode = nested || pinnedBuilding ? CompareView.Mode.OFF : StatscopeConfig.compareMode();
             ComparePartners.Result partners = null;
             if (mode != CompareView.Mode.OFF && StatscopeKeys.isDown(StatscopeKeys.COMPARE)) {
                 partners = ComparePartners.find(stack, eq, player);
@@ -224,7 +226,7 @@ public final class TooltipHandler {
             }
             int cmpState = partners == null ? 0 : 31 * (mode.ordinal() + 1) + partners.hash();
             TooltipCache.Key key = new TooltipCache.Key(ItemStack.hashItemAndComponents(stack), stack.getCount(),
-                (alt ? 1 : 0) | (ctrl ? 2 : 0) | (debug ? 4 : 0) | (side ? 8 : 0) | (flash != null ? 16 : 0),
+                (alt ? 1 : 0) | (ctrl ? 2 : 0) | (debug ? 4 : 0) | (side ? 8 : 0) | (flash != null ? 16 : 0) | (pinnedBuilding ? 32 : 0),
                 advanced, mc.options.languageCode, RulesLoader.styleId() + "@" + mc.getWindow().getGuiScale(), list.size(), takenOver, CACHE.generation(),
                 cmpState);
             Built built = CACHE.get(key);
@@ -232,7 +234,7 @@ public final class TooltipHandler {
                 // a component failed to draw: this tooltip falls back to the text view (until the next reload)
                 if (FAILED.size() > 256) FAILED.clear();
                 FAILED.add(key);
-                built = textView(built.model(), style, alt, ctrl, built.compare(), debug, side);
+                built = textView(built.model(), style, alt, ctrl, built.compare(), debug, side, !pinnedBuilding);
                 CACHE.put(key, built, built.model().playerDependent() || built.compare() != null ? PLAYER_TTL_MS : -1);
             }
             if (built == null) {
@@ -243,21 +245,30 @@ public final class TooltipHandler {
                 built = null;
                 if (style.hybrid() && !StatscopeConfig.SHOW_SECTION_LABELS.get() && !FAILED.contains(key)) {
                     try {
-                        HybridView.Options opt = new HybridView.Options(alt, ctrl, !side ? hintLine(model, style) : null,
-                            headerWidth(stack, list.get(0), mc.font), mc.getWindow().getGuiScale(), cv, debug ? DEBUG_INFO : null);
+                        HybridView.Options opt = new HybridView.Options(alt, ctrl, !side ? hintLine(model, style, !pinnedBuilding) : null,
+                            headerWidth(stack, list.get(0), mc.font), mc.getWindow().getGuiScale(), cv, debug ? DEBUG_INFO : null,
+                            HeaderSupport.active(), headerInset(stack));
                         HybridView.Result r = HybridView.build(model, style, opt, new FontMeasure(mc.font));
                         built = new Built(model, List.copyOf(r.elements()), r.layout(), cv, partners);
                     } catch (Throwable t) {
                         hybridFailed(t);
                     }
                 }
-                if (built == null) built = textView(model, style, alt, ctrl, cv, debug, side);
+                if (built == null) built = textView(model, style, alt, ctrl, cv, debug, side, !pinnedBuilding);
                 CACHE.put(key, built, model.playerDependent() || cv != null ? PLAYER_TTL_MS : -1);
                 buildNanos += System.nanoTime() - t0;
                 buildCount++;
             }
             if (nested) {
                 partnerBuilt = built; // only built, never drawn
+                return;
+            }
+            List<Either<FormattedText, TooltipComponent>> elements = built.elements();
+            // text view: lines made of parts break only at their separators (phase 6.5)
+            if (built.layout() == null) elements = TextWrap.atSeparators(elements, list.get(0), e, mc);
+            if (pinnedBuilding) {
+                list.subList(1, list.size()).clear();
+                list.addAll(elements);
                 return;
             }
             if (built.compare() != null && built.compare().mode() == CompareView.Mode.SIDE_BY_SIDE && built.partners() != null) {
@@ -271,15 +282,16 @@ public final class TooltipHandler {
             Either<FormattedText, TooltipComponent> head = list.get(0);
             list.clear();
             list.add(head);
-            list.addAll(built.elements());
+            list.addAll(elements);
         } catch (Throwable t) {
             failOnce(t);
         }
     }
 
-    private static Built textView(TooltipModel model, StyleDef style, boolean alt, boolean ctrl, @Nullable CompareView cv, boolean debug, boolean side) {
+    private static Built textView(TooltipModel model, StyleDef style, boolean alt, boolean ctrl, @Nullable CompareView cv, boolean debug, boolean side,
+                                  boolean compareHint) {
         TextView.Options opt = new TextView.Options(alt, ctrl, StatscopeConfig.SHOW_SECTION_LABELS.get(),
-            !side ? hintLine(model, style) : null, cv, debug ? DEBUG_INFO : null);
+            !side ? hintLine(model, style, compareHint) : null, cv, debug ? DEBUG_INFO : null);
         return new Built(model, List.copyOf(TextView.build(model, style, opt)), null, cv, null);
     }
 
@@ -399,6 +411,32 @@ public final class TooltipHandler {
     }
 
     /**
+     * Content of a pinned tooltip of Tooltip Overhaul for equipment (phase 6.5): the tooltip lines with the client flag
+     * and {@code GatherComponents}, like a hovered tooltip but without a comparison; null for other items (Tooltip
+     * Overhaul builds them itself).
+     */
+    @Nullable
+    public static List<net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent> pinnedComponents(ItemStack stack, Font font, int width) {
+        Minecraft mc = Minecraft.getInstance();
+        if (bypass || !StatscopeConfig.ENABLED.get() || mc.player == null || stack.isEmpty() || !mc.isSameThread()) return null;
+        if (EquipmentDetector.detect(stack) == null) return null;
+        List<Component> lines = net.minecraft.client.gui.screens.Screen.getTooltipFromItem(mc, stack);
+        pinnedBuilding = true;
+        try {
+            return ClientHooks.gatherTooltipComponents(stack, lines, stack.getTooltipImage(), 0, width, mc.getWindow().getGuiScaledHeight(), font);
+        } finally {
+            pinnedBuilding = false;
+        }
+    }
+
+    /** Indent of the title line (Tooltip Overhaul's icon), 0 without Tooltip Overhaul. */
+    private static int headerInset(ItemStack stack) {
+        int inset = 0;
+        for (CompatProvider p : CompatManager.active()) inset = Math.max(inset, p.headerInset(stack));
+        return inset;
+    }
+
+    /**
      * Width of the title line as the tooltip renderer lays it out: the title plus Tooltip Overhaul's indent (icon), and
      * the rating line under it; without Tooltip Overhaul just the title (vanilla).
      */
@@ -444,10 +482,14 @@ public final class TooltipHandler {
         return AttributeReader.Skips.NONE;
     }
 
-    /** The hint line: the note of a key switch ({@link #flash}) in front of the key hint (if that is on). */
+    /**
+     * The hint line: the note of a key switch ({@link #flash}) in front of the key hint (if that is on).
+     *
+     * @param compareHint "[Shift] Compare" may show (not in pinned tooltips, they have no comparison; phase 6.5)
+     */
     @Nullable
-    private static Component hintLine(TooltipModel model, StyleDef style) {
-        Component hint = StatscopeConfig.KEY_HINT.get() ? keyHint(model, style) : null;
+    private static Component hintLine(TooltipModel model, StyleDef style, boolean compareHint) {
+        Component hint = StatscopeConfig.KEY_HINT.get() ? keyHint(model, style, compareHint) : null;
         if (flash == null) return hint;
         var c = Component.empty().append(Component.empty().append(flash).withStyle(Style.EMPTY.withColor(style.hybridColors().accent())));
         if (hint != null) c.append(Component.literal(" · ").withStyle(Style.EMPTY.withColor(style.hybridColors().status()))).append(hint);
@@ -455,7 +497,7 @@ public final class TooltipHandler {
     }
 
     @Nullable
-    private static Component keyHint(TooltipModel model, StyleDef style) {
+    private static Component keyHint(TooltipModel model, StyleDef style, boolean compareHint) {
         List<Component> parts = new ArrayList<>(2);
         if (model.hasContent(com.drehverschluss.statscope.core.model.Visibility.ALT)) {
             parts.add(Component.translatable("statscope.hint.abilities", keyName(StatscopeKeys.ABILITIES, style)));
@@ -464,7 +506,7 @@ public final class TooltipHandler {
             parts.add(Component.translatable("statscope.hint.info", keyName(StatscopeKeys.INFO, style)));
         }
         // comparison (phase 4): only where a partner rule exists and the mode is not off
-        if (StatscopeConfig.compareMode() != CompareView.Mode.OFF && RulesLoader.rules().compare().partner(model.template()) != null
+        if (compareHint && StatscopeConfig.compareMode() != CompareView.Mode.OFF && RulesLoader.rules().compare().partner(model.template()) != null
             && !StatscopeKeys.COMPARE.isUnbound()) {
             parts.add(Component.translatable("statscope.hint.compare", keyName(StatscopeKeys.COMPARE, style)));
         }

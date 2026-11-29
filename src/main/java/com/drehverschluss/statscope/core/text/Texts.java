@@ -3,6 +3,9 @@ package com.drehverschluss.statscope.core.text;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.ToIntFunction;
 import java.util.regex.Pattern;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
@@ -182,6 +185,123 @@ public final class Texts {
         MutableComponent out = Component.literal(String.valueOf(KEEP_SPACE));
         marker.visit((style, part) -> {
             out.append(Component.literal(part.replace(' ', KEEP_SPACE)).withStyle(style));
+            return Optional.empty();
+        }, Style.EMPTY);
+        return out;
+    }
+
+    /** Separator between the parts of a line ("2031 / 2031 · Pristine · ignores 66% durability damage"). */
+    public static final String SEPARATOR = " · ";
+
+    /**
+     * A line made of parts joined by {@link #SEPARATOR}.
+     *
+     * @param parts     the parts without the separators (styles kept)
+     * @param separator the separator as it stood in the line (its style)
+     */
+    public record Parts(List<FormattedText> parts, Component separator) {}
+
+    /**
+     * Splits a line at its " · " separators outside […] and (…) (phase 6.5, concept 12 "wrapping"); null if the line
+     * has no such separator.
+     */
+    @Nullable
+    public static Parts splitParts(FormattedText text) {
+        String s = text.getString();
+        if (!s.contains(SEPARATOR)) return null;
+        List<int[]> cuts = new ArrayList<>();
+        int depth = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch == '[' || ch == '(') depth++;
+            else if ((ch == ']' || ch == ')') && depth > 0) depth--;
+            else if (depth == 0 && s.startsWith(SEPARATOR, i)) {
+                cuts.add(new int[]{i, i + SEPARATOR.length()});
+                i += SEPARATOR.length() - 1;
+            }
+        }
+        if (cuts.isEmpty()) return null;
+        List<FormattedText> parts = new ArrayList<>(cuts.size() + 1);
+        int from = 0;
+        for (int[] c : cuts) {
+            parts.add(slice(text, from, c[0]));
+            from = c[1];
+        }
+        parts.add(slice(text, from, s.length()));
+        parts.removeIf(p -> p.getString().isBlank());
+        if (parts.size() < 2) return null;
+        Component sep = slice(text, cuts.get(0)[0], cuts.get(0)[1]);
+        return new Parts(List.copyOf(parts), sep);
+    }
+
+    /** The characters {@code from} (inclusive) to {@code to} (exclusive) of a text, styles kept. */
+    public static MutableComponent slice(FormattedText text, int from, int to) {
+        MutableComponent out = Component.empty();
+        int[] pos = {0};
+        text.visit((style, part) -> {
+            int start = pos[0], end = start + part.length();
+            pos[0] = end;
+            int a = Math.max(from, start), b = Math.min(to, end);
+            if (a < b) out.append(Component.literal(part.substring(a - start, b - start)).withStyle(style));
+            return Optional.empty();
+        }, Style.EMPTY);
+        return out;
+    }
+
+    /**
+     * Wraps a line made of parts (phase 6.5): it only breaks at the separators, never inside a part, and a separator at
+     * the end of a line is left out. A single part wider than the line is wrapped by {@code wordWrap} (at word
+     * boundaries, with the bracket rule of phase 5).
+     *
+     * @param width     line width in the units of {@code measure}
+     * @param measure   width of a text
+     * @param wordWrap  the normal wrapping for a part that does not fit on a line of its own
+     */
+    public static List<FormattedText> wrapParts(Parts p, int width, ToIntFunction<FormattedText> measure,
+                                                Function<FormattedText, List<FormattedText>> wordWrap) {
+        return wrapParts(p, width, width, measure, (t, w) -> wordWrap.apply(t));
+    }
+
+    /**
+     * Like {@link #wrapParts(Parts, int, ToIntFunction, Function)}, but the first line can be narrower than the others
+     * (a right-aligned cell such as the mod name in the Diablo footer only takes room on the first line).
+     *
+     * @param wordWrap the normal wrapping of a part at a given width
+     */
+    public static List<FormattedText> wrapParts(Parts p, int firstWidth, int width, ToIntFunction<FormattedText> measure,
+                                                BiFunction<FormattedText, Integer, List<FormattedText>> wordWrap) {
+        List<FormattedText> out = new ArrayList<>();
+        MutableComponent cur = null;
+        for (FormattedText part : p.parts()) {
+            int w = out.isEmpty() ? firstWidth : width;
+            if (cur == null) {
+                cur = Component.empty().append(asComponent(part));
+                continue;
+            }
+            MutableComponent candidate = cur.copy().append(p.separator()).append(asComponent(part));
+            if (measure.applyAsInt(candidate) <= w) {
+                cur = candidate;
+            } else {
+                flush(cur, w, measure, wordWrap, out);
+                cur = Component.empty().append(asComponent(part));
+            }
+        }
+        if (cur != null) flush(cur, out.isEmpty() ? firstWidth : width, measure, wordWrap, out);
+        return out;
+    }
+
+    /** A finished line; a single part wider than the line wraps at word boundaries. */
+    private static void flush(FormattedText line, int w, ToIntFunction<FormattedText> measure,
+                              BiFunction<FormattedText, Integer, List<FormattedText>> wordWrap, List<FormattedText> out) {
+        if (measure.applyAsInt(line) <= w) out.add(line);
+        else out.addAll(wordWrap.apply(line, w));
+    }
+
+    private static Component asComponent(FormattedText t) {
+        if (t instanceof Component c) return c;
+        MutableComponent out = Component.empty();
+        t.visit((style, part) -> {
+            out.append(Component.literal(part).withStyle(style));
             return Optional.empty();
         }, Style.EMPTY);
         return out;

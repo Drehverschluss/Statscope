@@ -4,7 +4,11 @@
   "package": "com.drehverschluss.statscope.compat.tooltipoverhaul.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "EquippedContextCalculatorMixin"
+    "EquippedContextCalculatorMixin",
+    "PinnedTooltipStateMixin",
+    "PositionUtilsMixin",
+    "RenderUtilsMixin",
+    "TextUtilsMixin"
   ],
   "injectors": {
     "defaultRequire": 0

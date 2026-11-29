@@ -13,10 +13,29 @@ public sealed interface Payload {
 
     /**
      * Head of the type line: "Legendary Claymore · Main Hand" plus the stars, in the tier color.
+     * <p>
+     * Since phase 6.5 split in two: {@code tier} is the rarity tier with its stars ("Legendary ★★★★★", with the item kind
+     * if the style wants it), which can go into the head of the tooltip (style {@code rarity.in_header}); {@code rest} is
+     * the remainder ("Main Hand"). If the tier stays in the type line, the view shows "tier · rest".
      *
      * @param color tier color, or null without a rarity tier
+     * @param tier  tier (and item kind) with the stars in the tier color, or null (phase 6.5)
+     * @param rest  the rest of the type line in the type color (slot, parts of other mods), or null (phase 6.5)
+     * @param restInHeaderColor the rest in the status color, for the type line while the tier stands in the head
+     * @param slotShown the type line names the slot ("Ring"), so a line that only names the slot again ("Slot: Ring") can
+     *                  go (phase 6.5, HALT 1 question 4)
      */
-    record Type(Component main, @Nullable Component stars, @Nullable TextColor color) implements Payload {}
+    record Type(Component main, @Nullable Component stars, @Nullable TextColor color, @Nullable Component tier, @Nullable Component rest,
+                @Nullable Component restInHeaderColor, boolean slotShown) implements Payload {
+        public Type(Component main, @Nullable Component stars, @Nullable TextColor color) {
+            this(main, stars, color, null, null, null, false);
+        }
+
+        /** Built in two parts (phase 6.5). */
+        public boolean split() {
+            return tier != null || rest != null;
+        }
+    }
 
     /**
      * An attribute line (core, base or stat affix).

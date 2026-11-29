@@ -76,6 +76,22 @@ public interface DebugInfo {
         return out;
     }
 
+    /**
+     * Where the rarity tier stands (phase 6.5): "rarity tier → head (Tooltip Overhaul's rating line) · raritycore" or
+     * "rarity tier → type line: <reason>".
+     *
+     * @param place "head", "renderer" (no Tooltip Overhaul, switched off, mixin missing) or "style" (style says no)
+     */
+    static Component tierPlace(String place, TextColor color, TextColor dim) {
+        MutableComponent c = Component.translatable("statscope.debug.rarity." + ("head".equals(place) ? "head" : "type")).withStyle(Style.EMPTY.withColor(color));
+        if (!"head".equals(place)) {
+            c.append(Component.literal(": ").withStyle(Style.EMPTY.withColor(color)))
+                .append(Component.translatable("statscope.debug.rarity.reason." + place).withStyle(Style.EMPTY.withColor(dim)));
+        }
+        c.append(Component.literal(" · raritycore").withStyle(Style.EMPTY.withColor(dim)));
+        return c;
+    }
+
     static Component droppedHeader(int count, TextColor color) {
         return Component.translatable("statscope.debug.dropped", count).withStyle(Style.EMPTY.withColor(color));
     }

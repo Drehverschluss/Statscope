@@ -28,12 +28,14 @@ import org.jetbrains.annotations.Nullable;
  * <p>
  * {@code attribute_descriptions} (phase 6, default true): with the info key a small line under the first line of each
  * attribute (core, base or affix) with its description, if {@code <description id>.desc} is translated.
+ * <p>
+ * {@code rarity} (phase 6.5): where the rarity tier stands, see {@link Rarity}.
  */
 public record StyleDef(int format, String name, List<SectionStyle> sections, CoreStats coreStats, Bullets bullets,
                        Legendary legendary, Separators separators, Sockets sockets, Colors colors, Footer footer,
                        String apotheosisRarityWord, String view, Layout layout, List<List<SectionId>> groups,
                        TypeLine typeLine, HybridColors hybridColors, Compare compare, Spells spells, PropertyColors propertyColors,
-                       Map<String, SectionId> ruleSections, boolean attributeDescriptions) {
+                       Map<String, SectionId> ruleSections, boolean attributeDescriptions, Rarity rarity) {
     public static final int FORMAT = 1;
     /** Drawn view with components (phase 3). */
     public static final String VIEW_HYBRID = "hybrid";
@@ -298,19 +300,64 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
      * @param slot                the slot in the type line ("· Main Hand"); false when a heading names it (phase 5)
      * @param slotRules           lines that only name the slot ("Slot: Ring"); with {@code slot: false} they are hidden
      *                            while a heading of the core or base stats names the slot
+     * @param statusWithHeader    where the status lines go while the rarity tier stands in the head of the tooltip
+     *                            (phase 6.5, {@link Rarity#inHeader}); "" = like {@code status}
      */
     public record TypeLine(boolean stripRarityBrackets, boolean itemKind, List<String> statusRules, String status, boolean slot,
-                           List<String> slotRules) {
+                           List<String> slotRules, String statusWithHeader) {
         public static final TypeLine DEFAULT = new TypeLine(true, true, List.of("dungeon_difficulty_power_level", "enchantment_limit"), "below",
-            true, List.of("curios_slot", "accessories_slot"));
+            true, List.of("curios_slot", "accessories_slot"), "");
         public static final Codec<TypeLine> CODEC = RecordCodecBuilder.create(i -> i.group(
             Codec.BOOL.optionalFieldOf("strip_rarity_brackets", DEFAULT.stripRarityBrackets).forGetter(TypeLine::stripRarityBrackets),
             Codec.BOOL.optionalFieldOf("item_kind", DEFAULT.itemKind).forGetter(TypeLine::itemKind),
             Codec.STRING.listOf().optionalFieldOf("status_rules", DEFAULT.statusRules).forGetter(TypeLine::statusRules),
             Codec.STRING.optionalFieldOf("status", DEFAULT.status).forGetter(TypeLine::status),
             Codec.BOOL.optionalFieldOf("slot", DEFAULT.slot).forGetter(TypeLine::slot),
-            Codec.STRING.listOf().optionalFieldOf("slot_rules", DEFAULT.slotRules).forGetter(TypeLine::slotRules)
+            Codec.STRING.listOf().optionalFieldOf("slot_rules", DEFAULT.slotRules).forGetter(TypeLine::slotRules),
+            Codec.STRING.optionalFieldOf("status_with_header", DEFAULT.statusWithHeader).forGetter(TypeLine::statusWithHeader)
         ).apply(i, TypeLine::new));
+
+        /** Status mode of one build: {@code status_with_header} while the tier stands in the head, else {@code status}. */
+        public String status(boolean tierInHeader) {
+            return tierInHeader && !statusWithHeader.isEmpty() ? statusWithHeader : status;
+        }
+    }
+
+    /**
+     * Rarity tier (phase 6.5, concept 12 "rarity in the head"): RarityCore's tier with its stars right under the item
+     * name, in Tooltip Overhaul's rating line ("Legendary ★★★★★"), like Diablo and Path of Exile. Only for equipment and
+     * only where Statscope's drawn view is in the tooltip; without Tooltip Overhaul, with the config switch
+     * {@code rarityInHeader} off or when the mixin did not apply, the tier stays at the front of the type line.
+     *
+     * @param inHeader tier and stars in the head (default true)
+     * @param itemKind the item kind behind the tier ("Legendary Claymore ★★★★★", concept 3.4); missing = the older field
+     *                 {@code type_line.item_kind}, so style files of phase 5 keep their item kind
+     * @param brackets "[Legendary]" as RarityCore writes it; missing = the opposite of {@code type_line.strip_rarity_brackets}
+     * @param align    alignment of the line in the head: "" = Tooltip Overhaul's own setting (rating alignment of the
+     *                 frame or {@code RATING_X_ALIGNMENT}), else "left", "middle" or "right"
+     */
+    public record Rarity(boolean inHeader, boolean itemKind, boolean brackets, String align) {
+        public static final Rarity DEFAULT = new Rarity(true, TypeLine.DEFAULT.itemKind, !TypeLine.DEFAULT.stripRarityBrackets, "");
+
+        /** The fields of the file; missing ones are taken from the type line. */
+        record Raw(boolean inHeader, java.util.Optional<Boolean> itemKind, java.util.Optional<Boolean> brackets, String align) {
+            static final Codec<Raw> CODEC = RecordCodecBuilder.create(i -> i.group(
+                Codec.BOOL.optionalFieldOf("in_header", DEFAULT.inHeader).forGetter(Raw::inHeader),
+                Codec.BOOL.optionalFieldOf("item_kind").forGetter(Raw::itemKind),
+                Codec.BOOL.optionalFieldOf("brackets").forGetter(Raw::brackets),
+                Codec.STRING.validate(s -> s.isEmpty() || s.equals("left") || s.equals("middle") || s.equals("right") ? DataResult.success(s)
+                    : DataResult.error(() -> "Unknown alignment: " + s + " (left, middle, right or empty)")).optionalFieldOf("align", "").forGetter(Raw::align)
+            ).apply(i, Raw::new));
+
+            Rarity resolve(TypeLine t) {
+                return new Rarity(inHeader, itemKind.orElse(t.itemKind()), brackets.orElse(!t.stripRarityBrackets()), align);
+            }
+        }
+
+        /** The block of a file without {@code "rarity"}: in the head, the rest like the type line says. */
+        static Rarity of(TypeLine t) {
+            return new Rarity(DEFAULT.inHeader, t.itemKind(), !t.stripRarityBrackets(), DEFAULT.align);
+        }
     }
 
     /**
@@ -428,7 +475,8 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
     public static final List<SectionId> DEFAULT_ORDER = List.of(SectionId.values());
     public static final StyleDef DEFAULT = new StyleDef(FORMAT, "Default", defaultSections(), CoreStats.DEFAULT, Bullets.DEFAULT,
         Legendary.DEFAULT, Separators.DEFAULT, Sockets.DEFAULT, Colors.DEFAULT, Footer.DEFAULT, "never", VIEW_HYBRID,
-        Layout.DEFAULT, DEFAULT_GROUPS, TypeLine.DEFAULT, HybridColors.DEFAULT, Compare.DEFAULT, Spells.DEFAULT, PropertyColors.DEFAULT, Map.of(), true);
+        Layout.DEFAULT, DEFAULT_GROUPS, TypeLine.DEFAULT, HybridColors.DEFAULT, Compare.DEFAULT, Spells.DEFAULT, PropertyColors.DEFAULT, Map.of(), true,
+        Rarity.DEFAULT);
 
     public boolean hybrid() {
         return VIEW_HYBRID.equals(view);
@@ -437,7 +485,8 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
     /** The same style with another view (fallback to the text view). */
     public StyleDef withView(String v) {
         return new StyleDef(format, name, sections, coreStats, bullets, legendary, separators, sockets, colors, footer,
-            apotheosisRarityWord, v, layout, groups, typeLine, hybridColors, compare, spells, propertyColors, ruleSections, attributeDescriptions);
+            apotheosisRarityWord, v, layout, groups, typeLine, hybridColors, compare, spells, propertyColors, ruleSections, attributeDescriptions,
+            rarity);
     }
 
     /**
@@ -518,6 +567,9 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
                 sections = List.copyOf(list);
             }
         }
+        TypeLine typeLine = field(file, o, "type_line", TypeLine.CODEC, TypeLine.DEFAULT, log);
+        Rarity.Raw rawRarity = field(file, o, "rarity", Rarity.Raw.CODEC, null, log);
+        Rarity rarity = rawRarity != null ? rawRarity.resolve(typeLine) : Rarity.of(typeLine);
         return new StyleDef(format, name, sections,
             field(file, o, "core_stats", CoreStats.CODEC, CoreStats.DEFAULT, log),
             field(file, o, "bullets", Bullets.CODEC, Bullets.DEFAULT, log),
@@ -530,13 +582,14 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
             view(file, o, log),
             field(file, o, "layout", Layout.CODEC, Layout.DEFAULT, log),
             groups(file, o, log),
-            field(file, o, "type_line", TypeLine.CODEC, TypeLine.DEFAULT, log),
+            typeLine,
             field(file, o, "colors", HybridColors.CODEC, HybridColors.DEFAULT, log),
             field(file, o, "compare", Compare.CODEC, Compare.DEFAULT, log),
             field(file, o, "spells", Spells.CODEC, Spells.DEFAULT, log),
             field(file, o, "colors", PropertyColors.CODEC, PropertyColors.DEFAULT, log),
             field(file, o, "rule_sections", Codec.unboundedMap(Codec.STRING, SectionId.CODEC), Map.of(), log),
-            field(file, o, "attribute_descriptions", Codec.BOOL, DEFAULT.attributeDescriptions, log));
+            field(file, o, "attribute_descriptions", Codec.BOOL, DEFAULT.attributeDescriptions, log),
+            rarity);
     }
 
     private static String view(String file, JsonObject o, Consumer<String> log) {

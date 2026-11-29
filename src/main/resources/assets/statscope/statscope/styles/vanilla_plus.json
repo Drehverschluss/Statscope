@@ -38,11 +38,12 @@
   },
   "type_line": {
     "strip_rarity_brackets": false,
-    "item_kind": true,
+    "item_kind": false,
     "slot": false,
     "status": "inline",
     "status_rules": ["dungeon_difficulty_power_level"]
   },
+  "rarity": { "in_header": true, "item_kind": false, "brackets": true, "align": "" },
   "rule_sections": { "enchantment_limit": "enchantments" },
   "core_stats": { "display": "line", "scale": 1.0, "icons": true, "compare_arrow": true },
   "bullets": {

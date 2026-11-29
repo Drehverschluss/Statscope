@@ -13,7 +13,8 @@ description='''${mod_description}'''
 # Client-only mod without a server part: never mark a server as incompatible
 displayTest="IGNORE_ALL_VERSION"
 
-# Compat mixin: switches off Tooltip Overhaul's own comparison (client only, not required)
+# Compat mixins for Tooltip Overhaul: its own comparison off, the rarity tier in its head, Statscope's view in pinned
+# tooltips (client only, not required)
 [[mixins]]
 config="statscope.mixins.json"
 

@@ -89,52 +89,71 @@ public final class TooltipBuilder {
     }
 
     /**
-     * Head of the type line (concept 3, 3.4): "Legendary Claymore · Main Hand ★★★★★", everything in the tier color.
-     * The tier comes from RarityCore (only if RarityCore would have written its own line), the item kind from the
-     * integrations (Better Combat category, Apotheosis category) or the template/slot, the slot from the attributes.
-     * Joined lines like "Two-Handed" are appended by the view.
+     * Head of the type line (concept 3, 3.4): "Legendary ★★★★★ · Main Hand". The tier comes from RarityCore (only if
+     * RarityCore would have written its own line), the item kind (style {@code rarity.item_kind}) from the integrations
+     * (Better Combat category, Apotheosis category) or the template/slot, the slot from the attributes. Joined lines like
+     * "Two-Handed" are appended by the view.
+     * <p>
+     * Phase 6.5: the tier with its stars (and the item kind) is its own part, so the view can put it into the head of the
+     * tooltip ("rarity in the head"); the rest stays in the type line. In the plain text (text view, dump) both stand
+     * in one line as before, tier first.
      */
     @Nullable
     private static TooltipLine typeLine(ItemStack stack, EquipmentDetector.Equipment eq, DataOutput out, Set<String> usedRules,
                                         @Nullable Component slotName, List<CompatProvider> providers, StyleDef style) {
         DataOutput.Rarity rarity = out.rarity();
         if (rarity != null && rarity.requiresRule() != null && !usedRules.contains(rarity.requiresRule())) rarity = null;
-        Component kind = style.typeLine().itemKind() ? itemKind(stack, eq, providers, slotName) : null;
+        Component kind = style.rarity().itemKind() ? itemKind(stack, eq, providers, slotName) : null;
         if (!style.typeLine().slot()) slotName = null; // a heading names the slot (style type_line.slot, phase 5)
         if (kind != null && slotName != null && kind.getString().strip().equalsIgnoreCase(slotName.getString().strip())) slotName = null;
         // armor named by its slot ("Chest Armor") does not repeat the slot ("· Chest")
         if (kind != null && kind.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents tc
             && tc.getKey().startsWith(ItemKind.PREFIX + "armor.")) slotName = null;
-        MutableComponent main = Component.empty();
-        boolean any = false;
+        // tier part: "Legendary Claymore" (kind only if the style wants it)
+        MutableComponent tier = Component.empty();
+        boolean anyTier = false;
         if (rarity != null) {
-            main.append(style.typeLine().stripRarityBrackets() ? Texts.stripBrackets(rarity.name()) : rarity.name());
-            any = true;
+            tier.append(style.rarity().brackets() ? rarity.name() : Texts.stripBrackets(rarity.name()));
+            anyTier = true;
         }
         if (kind != null) {
-            if (any) main.append(" ");
-            main.append(kind);
-            any = true;
+            if (anyTier) tier.append(" ");
+            tier.append(kind);
+            anyTier = true;
         }
+        // rest: "Main Hand · <parts of other mods>"
+        MutableComponent rest = Component.empty();
+        boolean anyRest = false;
         if (slotName != null) {
-            if (any) main.append(" · ");
-            main.append(slotName);
-            any = true;
+            rest.append(slotName);
+            anyRest = true;
         }
         for (DataOutput.TypePart p : out.typeParts()) {
             if (p.requiresRule() != null && !usedRules.contains(p.requiresRule())) continue;
-            if (any) main.append(" · ");
-            main.append(p.part());
-            any = true;
+            if (anyRest) rest.append(" · ");
+            rest.append(p.part());
+            anyRest = true;
         }
-        if (!any) return null;
+        if (!anyTier && !anyRest) return null;
         TextColor color = rarity != null ? TextColor.fromRgb(rarity.color()) : style.hybridColors().type();
-        MutableComponent colored = Component.empty().append(main).withStyle(Style.EMPTY.withColor(color));
         Component stars = rarity != null ? rarity.stars() : null;
-        MutableComponent text = colored.copy();
-        if (stars != null) text.append(" ").append(stars);
+        MutableComponent tierPart = null;
+        if (anyTier) {
+            tierPart = Component.empty().append(Component.empty().append(tier).withStyle(Style.EMPTY.withColor(color)));
+            if (stars != null) tierPart.append(" ").append(stars);
+        }
+        MutableComponent restPart = anyRest ? Component.empty().append(rest).withStyle(Style.EMPTY.withColor(color)) : null;
+        MutableComponent restStatus = anyRest ? Component.empty().append(rest).withStyle(Style.EMPTY.withColor(style.hybridColors().status())) : null;
+        // plain text and the older fields: "Legendary ★★★★★ · Main Hand"
+        MutableComponent text = Component.empty();
+        if (tierPart != null) text.append(tierPart);
+        if (restPart != null) {
+            if (tierPart != null) text.append(Component.literal(" · ").withStyle(Style.EMPTY.withColor(color)));
+            text.append(restPart);
+        }
+        MutableComponent colored = anyTier ? Component.empty().append(tier).withStyle(Style.EMPTY.withColor(color)) : restPart;
         return TooltipLine.data(text, SectionId.TYPE, "statscope", "data:type", Visibility.ALWAYS)
-            .withPayload(new Payload.Type(colored, stars, rarity != null ? color : null));
+            .withPayload(new Payload.Type(colored, stars, rarity != null ? color : null, tierPart, restPart, restStatus, slotName != null));
     }
 
     /**

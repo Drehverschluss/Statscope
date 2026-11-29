@@ -74,9 +74,7 @@
       { "attributes": ["minecraft:generic.armor"] }
     ],
     "shield": [],
-    "jewelry": [
-      { "first_attribute": true }
-    ],
+    "jewelry": [],
     "tool": []
   },
   "line_rules": [

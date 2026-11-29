@@ -34,11 +34,24 @@ public final class HybridRenderers {
         layout.fail(where, t, msg -> Statscope.LOGGER.error("Statscope: drawing a tooltip component failed, the tooltip falls back to the text view: {}", msg));
     }
 
-    private abstract static class Base<T extends HybridElement> implements ClientTooltipComponent {
+    /**
+     * A drawn Statscope component and the layout of its tooltip (phase 6.5: Tooltip Overhaul's head line is looked up
+     * through it).
+     */
+    public interface Owned {
+        HybridLayout layout();
+    }
+
+    private abstract static class Base<T extends HybridElement> implements ClientTooltipComponent, Owned {
         final T el;
 
         Base(T el) {
             this.el = el;
+        }
+
+        @Override
+        public HybridLayout layout() {
+            return el.layout();
         }
 
         @Override

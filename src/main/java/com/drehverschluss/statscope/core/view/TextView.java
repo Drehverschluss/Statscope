@@ -62,6 +62,13 @@ public final class TextView {
             bySection.computeIfAbsent(style.sectionOf(l), k -> new ArrayList<>()).add(l);
         }
         bySection.values().forEach(list -> list.sort(Comparator.comparingInt(TooltipLine::order)));
+        // "Slot: Ring" when the type line already names the slot (phase 6.5)
+        boolean slotInType = bySection.getOrDefault(SectionId.TYPE, List.of()).stream()
+            .anyMatch(l -> l.payload() instanceof com.drehverschluss.statscope.core.model.Payload.Type t && t.slotShown());
+        if (slotInType) {
+            for (List<TooltipLine> list : bySection.values()) list.removeIf(l -> style.typeLine().slotRules().contains(l.ruleId()));
+            bySection.values().removeIf(List::isEmpty);
+        }
         CompareView cv = opt.compare != null && opt.compare.mode() != CompareView.Mode.OFF ? opt.compare : null;
         CompareResult cmp = cv != null ? cv.result() : null;
         boolean all = cv != null && cv.allSections();

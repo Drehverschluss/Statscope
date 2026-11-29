@@ -30,7 +30,7 @@ class ParserTest {
         assertEquals(SectionId.RESISTANCES, rules.affixSection("apotheosis:damage_reduction", "ability"));
         assertEquals(SectionId.LEGENDARY, rules.affixSection("apotheosis:cleaving", "ability"));
         assertEquals(SectionId.EFFECTS, rules.affixSection(null, "basic_effect"));
-        assertTrue(rules.coreStats("jewelry").get(0).firstAttribute());
+        assertTrue(rules.coreStats("jewelry").isEmpty(), "jewelry has no core stat since phase 6.5");
         assertTrue(rules.coreStats("tool").isEmpty());
         assertTrue(rules.size() > 30);
     }

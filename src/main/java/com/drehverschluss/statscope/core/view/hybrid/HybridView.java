@@ -61,15 +61,23 @@ public final class HybridView {
      * @param headerWidth width of the title line including the indent of the tooltip renderer (Tooltip Overhaul's icon)
      * @param compare     comparison with the equipped item (phase 4), or null
      * @param debug       debug key held: rule data for the extra lines (phase 5), or null
+     * @param header      the tooltip renderer can show the rarity tier in its head (phase 6.5: Tooltip Overhaul with
+     *                    Statscope's mixin, config {@code rarityInHeader}); the style decides whether it does
+     * @param headerInset indent of the head line (Tooltip Overhaul's icon), for the width of the tier line
      */
     public record Options(boolean alt, boolean ctrl, @Nullable Component keyHint, int headerWidth, double guiScale, @Nullable CompareView compare,
-                          @Nullable DebugInfo debug) {
+                          @Nullable DebugInfo debug, boolean header, int headerInset) {
         public Options(boolean alt, boolean ctrl, @Nullable Component keyHint, int headerWidth, double guiScale) {
             this(alt, ctrl, keyHint, headerWidth, guiScale, null, null);
         }
 
         public Options(boolean alt, boolean ctrl, @Nullable Component keyHint, int headerWidth, double guiScale, @Nullable CompareView compare) {
             this(alt, ctrl, keyHint, headerWidth, guiScale, compare, null);
+        }
+
+        public Options(boolean alt, boolean ctrl, @Nullable Component keyHint, int headerWidth, double guiScale, @Nullable CompareView compare,
+                       @Nullable DebugInfo debug) {
+            this(alt, ctrl, keyHint, headerWidth, guiScale, compare, debug, false, 0);
         }
     }
 
@@ -97,6 +105,13 @@ public final class HybridView {
     private final CompareResult cmp;
     /** Markers in every section (inline), else only the core stats (compact). */
     private final boolean cmpAll;
+    /** The rarity tier goes into the head of the tooltip (phase 6.5). */
+    private final boolean tierInHeader;
+    /** Width the head line needs (tier line plus the renderer's indent), 0 without. */
+    private int headerLineWidth;
+    /** Where the rarity tier went, for the debug key: "head", "renderer" or "style" (type line), or null (no tier). */
+    @Nullable
+    private String tierPlace;
 
     private HybridView(StyleDef style, Options opt, Measure m) {
         this.style = style;
@@ -108,6 +123,7 @@ public final class HybridView {
         this.cv = opt.compare() != null && opt.compare().mode() != CompareView.Mode.OFF ? opt.compare() : null;
         this.cmp = cv != null ? cv.result() : null;
         this.cmpAll = cv != null && cv.allSections();
+        this.tierInHeader = opt.header() && style.rarity().inHeader();
     }
 
     /**
@@ -144,8 +160,9 @@ public final class HybridView {
             list.sort(Comparator.comparingInt(TooltipLine::order));
             if (!list.isEmpty()) shown.put(en.getKey(), list);
         }
-        if (slotNamedByHeading(shown)) {
-            // "Slot: Ring" says nothing the heading "When worn as ring:" does not (style type_line.slot: false, phase 5)
+        if (slotNamedByHeading(shown) || slotNamedByTypeLine(shown)) {
+            // "Slot: Ring" says nothing the heading "When worn as ring:" does not (style type_line.slot: false, phase 5), and
+            // nothing the type line "Ring · Power Level: 1" does not (phase 6.5)
             for (List<TooltipLine> list : shown.values()) list.removeIf(l -> style.typeLine().slotRules().contains(l.ruleId()));
             shown.values().removeIf(List::isEmpty);
         }
@@ -227,7 +244,7 @@ public final class HybridView {
         }
         if (opt.debug() != null) debugDropped(model, out);
 
-        int width = Math.max(opt.headerWidth, style.layout().minWidth());
+        int width = Math.max(Math.max(opt.headerWidth, headerLineWidth), style.layout().minWidth());
         List<Either<FormattedText, TooltipComponent>> elements = new ArrayList<>(out.size());
         for (Object o : out) {
             if (o instanceof HybridElement he) {
@@ -240,6 +257,16 @@ public final class HybridView {
         }
         layout.width(width);
         return new Result(elements, layout);
+    }
+
+    /** The visible type line names the slot itself (phase 6.5). */
+    private boolean slotNamedByTypeLine(Map<SectionId, List<TooltipLine>> shown) {
+        StyleDef.SectionStyle ss = style.section(SectionId.TYPE);
+        if (ss != null && !ss.visible()) return false;
+        for (TooltipLine l : shown.getOrDefault(SectionId.TYPE, List.of())) {
+            if (l.payload() instanceof Payload.Type t && t.slotShown()) return true;
+        }
+        return false;
     }
 
     /** Type line without the slot, and a visible core or base section with a heading that names it. */
@@ -313,33 +340,69 @@ public final class HybridView {
             else if (l.isText() && !accent(l) && style.typeLine().statusRules().contains(l.ruleId())) status.add(l);
             else rest.add(l);
         }
-        String mode = style.typeLine().status();
+        // phase 6.5: the tier with its stars goes into the head of the tooltip, the type line keeps the rest
+        Payload.Type t = head != null ? (Payload.Type) head.payload() : null;
+        boolean inHead = tierInHeader && t != null && t.split() && t.tier() != null;
+        if (t != null && t.tier() != null) tierPlace = inHead ? "head" : opt.header() ? "style" : "renderer";
+        if (inHead) {
+            layout.header(t.tier(), style.rarity().align());
+            headerLineWidth = (int) Math.ceil(m.width(t.tier())) + opt.headerInset();
+        }
+        String mode = style.typeLine().status(inHead);
         boolean statusDone = false;
         boolean factorPlaced = false;
-        if (head != null || !joins.isEmpty()) {
-            List<Cell> cells = new ArrayList<>();
-            if (head != null) {
-                Payload.Type t = (Payload.Type) head.payload();
-                cells.add(text(t.main(), 1F));
-                if (t.stars() != null) cells.add(text(Component.literal(" ").append(t.stars()), 1F));
+        // the type line as one text, so it wraps at its " · " separators (phase 6.5)
+        MutableComponent line = Component.empty();
+        boolean any = false;
+        if (t != null && t.split()) {
+            if (inHead) {
+                if (t.restInHeaderColor() != null) {
+                    line.append(t.restInHeaderColor());
+                    any = true;
+                }
+            } else {
+                if (t.tier() != null) {
+                    line.append(t.tier());
+                    any = true;
+                }
+                if (t.rest() != null) {
+                    if (any) line.append(Component.literal(" · ").withStyle(Style.EMPTY.withColor(t.color() != null ? t.color() : style.hybridColors().type())));
+                    line.append(t.rest());
+                    any = true;
+                }
             }
-            for (TooltipLine j : joins) {
-                cells.add(text(Component.literal(cells.isEmpty() ? "" : " · ").withStyle(dim()), 1F));
-                cells.add(text(Texts.recolor(j.text(), style.hybridColors().status()), 1F));
-            }
-            List<Cell> right = List.of();
-            if (!status.isEmpty() && "inline".equals(mode)) {
-                // phase 5: "[Legendary] ★★★★★ · Power Level: 9" in one line
-                cells.add(text(Component.literal(" · ").withStyle(dim()), 1F));
-                cells.add(text(statusText(status, factor), 1F));
-                statusDone = factorPlaced = true;
-            } else if (!status.isEmpty() && "right".equals(mode)) {
-                // phase 5: the status small at the right edge of the type line ("PL 9" top right in the Diablo mockup)
-                right = List.of(text(statusText(status, factor), small));
-                statusDone = factorPlaced = true;
-            }
-            out.add(row(cells, align, 0, false, right));
+        } else if (t != null) {
+            line.append(t.main());
+            if (t.stars() != null) line.append(" ").append(t.stars());
+            any = true;
         }
+        for (TooltipLine j : joins) {
+            if (any) line.append(Component.literal(" · ").withStyle(dim()));
+            line.append(Texts.recolor(j.text(), style.hybridColors().status()));
+            any = true;
+        }
+        List<Cell> right = List.of();
+        if (!status.isEmpty() && "inline".equals(mode)) {
+            // phase 5: "[Legendary] ★★★★★ · Power Level: 9" in one line; if that does not fit, the status goes into a line
+            // of its own under the type part ("Main Hand · Two-Handed" / "Power Level: 9 · Enchantments: 1/5", HALT 1 phase 6.5)
+            MutableComponent st = statusText(status, factor);
+            MutableComponent full = line.copy();
+            if (any) full.append(Component.literal(" · ").withStyle(dim()));
+            full.append(st);
+            if (any && m.width(full) > wrapAt - secIndent) {
+                wrapped(List.of(), line, List.of(), align, 0, false, 1F, List.of(), out);
+                line = st;
+            } else {
+                line = full;
+            }
+            any = true;
+            statusDone = factorPlaced = true;
+        } else if (!status.isEmpty() && "right".equals(mode) && any) {
+            // phase 5: the status small at the right edge of the type line ("PL 9" top right in the Diablo mockup)
+            right = List.of(text(statusText(status, factor), small));
+            statusDone = factorPlaced = true;
+        }
+        if (any) wrapped(List.of(), line, List.of(), align, 0, false, 1F, right, out);
         if (!statusDone && !status.isEmpty()) {
             if ("lines".equals(mode)) {
                 // phase 5: one line each, "Power Level: 9" as a property
@@ -352,7 +415,7 @@ public final class HybridView {
                     wrapped(List.of(), c, List.of(), align, 0, false, 1F, cmpAll ? right(s) : List.of(), out);
                 }
             } else {
-                out.add(row(List.of(text(statusText(status, factor), small)), align, 0, false));
+                wrapped(List.of(), statusText(status, factor), List.of(), align, 0, false, small, out);
                 factorPlaced = factor != null && hasPowerLevel(status);
             }
         }
@@ -910,7 +973,7 @@ public final class HybridView {
         wrapped(List.of(), head, List.of(), align, 0, false, small, out);
         for (Component n : cv.notes()) wrapped(List.of(), Component.empty().append(n).withStyle(Style.EMPTY.withColor(dim)), List.of(), align, 0, false, small, out);
         if (cv.mode() == CompareView.Mode.COMPACT || cv.result().isEmpty()) {
-            out.add(row(List.of(text(CompareText.summary(cv.result(), style.compare(), dim(), false), small)), align, 0, false));
+            wrapped(List.of(), CompareText.summary(cv.result(), style.compare(), dim(), false), List.of(), align, 0, false, small, out);
         }
     }
 
@@ -989,6 +1052,10 @@ public final class HybridView {
         for (TooltipLine l : lines) {
             wrapped(List.of(text(Component.literal("  "), small)), DebugInfo.entry(l, d, col, dim), List.of(), LEFT, 0, false, small, sec);
         }
+        // phase 6.5: where the rarity tier stands and why
+        if (id == SectionId.TYPE && tierPlace != null) {
+            wrapped(List.of(text(Component.literal("  "), small)), DebugInfo.tierPlace(tierPlace, col, dim), List.of(), LEFT, 0, false, small, sec);
+        }
     }
 
     /** At the end: the dropped original lines with the reason. */
@@ -1035,8 +1102,9 @@ public final class HybridView {
             return;
         }
         wrappedAny = true;
-        // never break inside […] or (…): "[⌛ 00:12]" moves to the next line as a whole (HALT 1, c)
-        List<FormattedText> parts = m.wrap(Texts.keepGroups(body), Math.max(10, (int) Math.floor(avail / scale)));
+        // right-aligned cells (comparison marker, the mod name in the Diablo footer) only take room on the first line
+        int restAvail = avail + rightWidth(right);
+        List<FormattedText> parts = wrapLines(body, Math.max(10, (int) Math.floor(avail / scale)), Math.max(10, (int) Math.floor(restAvail / scale)));
         for (int i = 0; i < parts.size(); i++) {
             List<Cell> cells = new ArrayList<>();
             if (i == 0) cells.addAll(prefix);
@@ -1046,6 +1114,17 @@ public final class HybridView {
             if (i == parts.size() - 1) cells.addAll(suffix);
             out.add(row(cells, align, indent, accent, i == 0 ? right : List.of()));
         }
+    }
+
+    /**
+     * Lines of a text that is too wide: a line of parts ("2031 / 2031 · Pristine · ignores 66% durability damage") only
+     * breaks at its separators and drops the separator at the end of a line (phase 6.5); everything else, and a single
+     * part wider than the line, breaks at word boundaries but never inside […] or (…) (phase 5, HALT 1 c).
+     */
+    private List<FormattedText> wrapLines(FormattedText body, int firstWidth, int width) {
+        Texts.Parts p = Texts.splitParts(body);
+        if (p == null) return m.wrap(Texts.keepGroups(body), firstWidth);
+        return Texts.wrapParts(p, firstWidth, width, m::width, (t, w) -> m.wrap(Texts.keepGroups(t), w));
     }
 
     private Row row(List<Cell> cells, String align, int indent, boolean accent) {
