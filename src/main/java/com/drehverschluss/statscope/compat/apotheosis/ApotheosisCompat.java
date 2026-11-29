@@ -24,6 +24,11 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.neoforged.neoforge.event.enchanting.GetEnchantmentLevelEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
@@ -95,6 +100,27 @@ public final class ApotheosisCompat implements CompatProvider {
         });
         SocketHelper.getGems(stack).streamValidGems().forEach(g -> sink.part(AttributePart.Kind.GEM, g.gem().getId() + "_modifier_",
             g.gemStack().getHoverName(), false, null));
+    }
+
+    /**
+     * Levels that gems and affixes add (Endersurge: +2 on every enchantment of the item). Each source runs alone through
+     * NeoForge's {@code GetEnchantmentLevelEvent} on a copy of the item's own levels, the difference is its share.
+     */
+    @Override
+    public void enchantmentLevels(ItemStack stack, HolderLookup.RegistryLookup<Enchantment> lookup, LevelSink sink) {
+        ItemEnchantments own = stack.getEnchantments();
+        SocketHelper.getGems(stack).streamValidGems().forEach(g -> diff(stack, lookup, own, g::getEnchantmentLevels, g.gemStack().getHoverName(), sink));
+        AffixHelper.streamAffixes(stack).forEach(inst -> diff(stack, lookup, own, inst::getEnchantmentLevels, inst.getName(true), sink));
+    }
+
+    private static void diff(ItemStack stack, HolderLookup.RegistryLookup<Enchantment> lookup, ItemEnchantments own,
+                             Consumer<GetEnchantmentLevelEvent> source, Component name, LevelSink sink) {
+        ItemEnchantments.Mutable m = new ItemEnchantments.Mutable(own);
+        source.accept(new GetEnchantmentLevelEvent(stack, m, null, lookup));
+        for (Holder<Enchantment> h : m.keySet()) {
+            int added = m.getLevel(h) - own.getLevel(h);
+            if (added != 0) sink.level(h, added, name);
+        }
     }
 
     @Override

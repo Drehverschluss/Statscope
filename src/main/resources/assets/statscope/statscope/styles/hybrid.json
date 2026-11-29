@@ -84,7 +84,8 @@
     "spell": "#7FD3E8",
     "accent": "#F0A43A",
     "breakdown_gem": "#BDB4C7",
-    "enchantment": "#C4A7F5"
+    "enchantment": "#C4A7F5",
+    "enchantment_value": "#A99CB8"
   },
   "footer": {
     "key_hint": true,

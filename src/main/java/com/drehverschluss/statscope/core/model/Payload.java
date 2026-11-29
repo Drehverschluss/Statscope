@@ -57,6 +57,16 @@ public sealed interface Payload {
      */
     record Spell(String kind, Component name, @Nullable TextColor color) implements Payload {}
 
+    /**
+     * An enchantment: full name as the game writes it (with the level and the glyphs of resource packs), the icon moved
+     * to the icon column, and the numbers from its data in small type.
+     *
+     * @param icon  icon glyph at the start of the name, or -1
+     * @param name  name and level without the icon, not recolored
+     * @param value numbers ("+3 Attack Damage"), colored, or null
+     */
+    record Enchant(int icon, Component name, @Nullable Component value) implements Payload {}
+
     /** Durability of the item for the bar in the footer. */
     record Durability(int current, int max) implements Payload {}
 

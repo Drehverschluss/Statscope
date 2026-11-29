@@ -244,13 +244,17 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
      * @param type         type line without a rarity tier
      * @param status       small status, footer and hint lines
      * @param breakdownGem gem names in the breakdown of the info key
+     * @param enchantment  vanilla enchantment lines when Statscope does not build them itself
+     * @param enchantmentValue numbers next to an enchantment ("+3 Attack Damage"); "improved" when gems or affixes
+     *                     raise its level (phase 3.5)
      */
     public record HybridColors(TextColor type, TextColor status, TextColor effect, TextColor resistance, TextColor legendaryText,
                                TextColor separator, TextColor star, TextColor setName, TextColor setActive, TextColor setInactive,
-                               TextColor spell, TextColor accent, TextColor breakdownGem, TextColor enchantment) {
+                               TextColor spell, TextColor accent, TextColor breakdownGem, TextColor enchantment,
+                               TextColor enchantmentValue) {
         public static final HybridColors DEFAULT = new HybridColors(rgb(0xD6CFC4), rgb(0xBDB4C7), rgb(0xE8D9A0), rgb(0x9FD0FF),
             rgb(0xD6CFC4), rgb(0x9C8BB0), rgb(0xF0C94A), rgb(0xF0A43A), rgb(0x7BC96F), rgb(0x8C8496), rgb(0x7FD3E8),
-            rgb(0xF0A43A), rgb(0xBDB4C7), rgb(0xC4A7F5));
+            rgb(0xF0A43A), rgb(0xBDB4C7), rgb(0xC4A7F5), rgb(0xA99CB8));
         public static final Codec<HybridColors> CODEC = RecordCodecBuilder.create(i -> i.group(
             TextColor.CODEC.optionalFieldOf("type", DEFAULT.type).forGetter(HybridColors::type),
             TextColor.CODEC.optionalFieldOf("status", DEFAULT.status).forGetter(HybridColors::status),
@@ -265,7 +269,8 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
             TextColor.CODEC.optionalFieldOf("spell", DEFAULT.spell).forGetter(HybridColors::spell),
             TextColor.CODEC.optionalFieldOf("accent", DEFAULT.accent).forGetter(HybridColors::accent),
             TextColor.CODEC.optionalFieldOf("breakdown_gem", DEFAULT.breakdownGem).forGetter(HybridColors::breakdownGem),
-            TextColor.CODEC.optionalFieldOf("enchantment", DEFAULT.enchantment).forGetter(HybridColors::enchantment)
+            TextColor.CODEC.optionalFieldOf("enchantment", DEFAULT.enchantment).forGetter(HybridColors::enchantment),
+            TextColor.CODEC.optionalFieldOf("enchantment_value", DEFAULT.enchantmentValue).forGetter(HybridColors::enchantmentValue)
         ).apply(i, HybridColors::new));
 
         private static TextColor rgb(int v) {

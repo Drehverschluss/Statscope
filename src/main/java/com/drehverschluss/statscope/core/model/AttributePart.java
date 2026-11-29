@@ -16,7 +16,9 @@ public record AttributePart(Kind kind, ResourceLocation modifierId, AttributeMod
         /** Modifier of an Apotheosis affix. */
         AFFIX,
         /** Modifier of a socketed gem. */
-        GEM
+        GEM,
+        /** Effect of an enchantment: its attribute modifier, or damage it adds per hit (Sharpness). */
+        ENCHANT
     }
 
     public boolean isBaseLike() {

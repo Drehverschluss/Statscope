@@ -92,7 +92,7 @@
       "section": "base", "priority": 1, "block": {} },
     { "id": "enchantment", "source": "minecraft",
       "match": { "key_pattern": "^enchantment\\.[^.]+\\.[^.]+$", "scope": "outer" },
-      "section": "enchantments", "priority": 10, "block": { "visibility": "ctrl" } },
+      "section": "enchantments", "priority": 10, "replaced_by": "statscope:enchantments", "block": { "visibility": "ctrl" } },
     { "id": "armor_trim", "source": "minecraft",
       "match": { "key": "item.minecraft.smithing_template.upgrade", "scope": "outer" },
       "section": "type", "order": 30, "block": {} },

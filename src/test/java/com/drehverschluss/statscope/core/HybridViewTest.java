@@ -78,6 +78,39 @@ class HybridViewTest {
         return sb.toString();
     }
 
+    /** Phase 3.5: an enchantment row (icon column, name, small numbers) and the same line in the text view. */
+    @Test
+    void enchantmentRowInBothViews() {
+        Component name = Component.literal("Sharpness V");
+        Component value = Component.literal("+3 Attack Damage");
+        int icon = 0xF8020;
+        Component full = Component.literal(new String(Character.toChars(icon)) + " Sharpness V");
+        TooltipLine ench = TooltipLine.data(Component.empty().append(full).append("  ").append(value), SectionId.ENCHANTMENTS, "statscope",
+            "data:enchantment", Visibility.ALWAYS).withPayload(new com.drehverschluss.statscope.core.model.Payload.Enchant(icon, name, value));
+        TooltipLine desc = TooltipLine.data(Component.literal("   Increases the damage of the item."), SectionId.ENCHANTMENTS, "statscope",
+            "data:enchantment_description", Visibility.CTRL)
+            .withPayload(new com.drehverschluss.statscope.core.model.Payload.Paragraph("enchantment_info", Component.literal("Increases the damage of the item."), false, null));
+        TooltipModel model = new TooltipModel("melee", List.of(ench, desc), false, true);
+
+        HybridView.Result r = HybridView.build(model, style(), new HybridView.Options(false, false, null, 100, 0), FAKE);
+        List<HybridElement.Row> rows = new ArrayList<>();
+        for (var e : r.elements()) e.right().ifPresent(c -> {
+            if (c instanceof HybridElement.Row row) rows.add(row);
+        });
+        assertEquals(1, rows.size(), "description only with Ctrl");
+        HybridElement.Row row = rows.get(0);
+        assertEquals(icon, row.cells().get(0).text().getString().codePointAt(0), "icon in the icon column");
+        assertEquals("Sharpness V  +3 Attack Damage", text(row).substring(text(row).indexOf('S')));
+        assertTrue(row.cells().get(row.cells().size() - 1).scale() < 1F, "numbers in small type");
+
+        HybridView.Result ctrl = HybridView.build(model, style(), new HybridView.Options(false, true, null, 100, 0), FAKE);
+        long rowsCtrl = ctrl.elements().stream().filter(e -> e.right().isPresent() && e.right().get() instanceof HybridElement.Row).count();
+        assertEquals(2, rowsCtrl, "with Ctrl the description follows");
+
+        var text = com.drehverschluss.statscope.core.view.TextView.build(model, style(), new com.drehverschluss.statscope.core.view.TextView.Options(false, false, false, null));
+        assertTrue(text.stream().anyMatch(e -> e.left().map(t -> t.getString().endsWith("Sharpness V  +3 Attack Damage")).orElse(false)), "text view: " + text);
+    }
+
     @Test
     void widthCoversTitleAndWidestRow() {
         List<TooltipLine> lines = List.of(stat(SectionId.CORE, "30.7", "Attack Damage", 0), stat(SectionId.BASE, "+3%", "Spell Haste", 0));

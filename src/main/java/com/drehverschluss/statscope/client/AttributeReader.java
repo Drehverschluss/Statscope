@@ -3,6 +3,8 @@ package com.drehverschluss.statscope.client;
 import com.drehverschluss.statscope.core.data.CompatProvider;
 import com.drehverschluss.statscope.core.data.DataContext;
 import com.drehverschluss.statscope.core.data.DataOutput;
+import com.drehverschluss.statscope.core.enchant.AttackRange;
+import com.drehverschluss.statscope.core.enchant.Totals;
 import com.drehverschluss.statscope.core.model.AttributeEntry;
 import com.drehverschluss.statscope.core.model.AttributePart;
 import com.drehverschluss.statscope.core.model.Payload;
@@ -12,6 +14,7 @@ import com.drehverschluss.statscope.core.model.Visibility;
 import com.drehverschluss.statscope.core.rules.CoreStatSpec;
 import com.drehverschluss.statscope.core.style.StyleDef;
 import com.drehverschluss.statscope.core.text.Glyphs;
+import com.drehverschluss.statscope.core.text.Texts;
 import com.google.common.collect.LinkedListMultimap;
 import com.google.common.collect.Multimap;
 import java.util.ArrayList;
@@ -33,6 +36,7 @@ import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.neoforged.neoforge.common.util.AttributeUtil;
@@ -53,8 +57,37 @@ public final class AttributeReader {
 
     private record PartDesc(AttributePart.Kind kind, String prefix, @Nullable Component label, boolean star, @Nullable Component info) {}
 
-    /** One total line before it is placed into core or base. */
-    private record Built(Holder<Attribute> attr, AttributeEntry entry, MutableComponent text, Component value) {}
+    /**
+     * One total line before it is placed into core or base.
+     *
+     * @param addBase    sum of the flat values (what "multiplied base" modifiers multiply)
+     * @param entityBase base value of the player that is part of the total (merged base attributes)
+     * @param baseLine   merged base attribute ("12.5 Attack Damage" without a sign)
+     * @param info       own breakdown for the info key instead of the parts (attack range), or null
+     * @param nameKey    translation key of the name if it is not the attribute's (attack range), or null
+     */
+    private record Built(Holder<Attribute> attr, AttributeEntry entry, MutableComponent text, Component value, double addBase, double entityBase,
+                         boolean baseLine, @Nullable Component info, @Nullable String nameKey) {
+        Built(Holder<Attribute> attr, AttributeEntry entry, MutableComponent text, Component value, double addBase, double entityBase, boolean baseLine) {
+            this(attr, entry, text, value, addBase, entityBase, baseLine, null, null);
+        }
+    }
+
+    /**
+     * Better Combat's attack range of the item (concept 14.3), shared by the range line and the renamed affix lines.
+     *
+     * @param groups     held groups whose entity interaction range goes into the attack range
+     * @param modifiers  the item's entity interaction range modifiers in these groups
+     * @param weaponName item kind for the range bonus in the breakdown ("Claymore"), or null
+     */
+    private record Range(AttackRange.Result result, Set<String> groups, List<AttributeModifier> modifiers, @Nullable Component weaponName) {}
+
+    /** Groups whose modifiers act while the item is held in the main hand. */
+    private static final Set<String> HELD = Set.of("mainhand", "hand", "any");
+    /** Better Combat's translation key of the attack range (icon packs give it an icon). */
+    public static final String ATTACK_RANGE_KEY = "attribute.name.generic.attack_range";
+    /** Data source of the attack range: Better Combat's (and Apothic Combat's) range lines are replaced. */
+    public static final String RANGE_SOURCE = "bettercombat:range";
 
     /** A group of modifiers: a vanilla slot group or one of an integration. */
     private record Group(String id, @Nullable Component slotName, Multimap<Holder<Attribute>, AttributeModifier> mods, @Nullable String source) {}
@@ -68,8 +101,10 @@ public final class AttributeReader {
      *                integrations (Curios) are always read, their text lines are replaced by their own source
      */
     @Nullable
-    public static Component read(ItemStack stack, Skips skips, boolean vanilla, List<CompatProvider> providers, DataContext ctx, DataOutput out) {
+    public static Component read(ItemStack stack, Skips skips, boolean vanilla, List<CompatProvider> providers, DataContext ctx, DataOutput out,
+                                 EnchantmentReader.Result ench) {
         List<PartDesc> descs = new ArrayList<>();
+        for (EnchantmentReader.ModifierOwner o : ench.owners()) descs.add(new PartDesc(AttributePart.Kind.ENCHANT, o.prefix(), o.label(), false, null));
         for (CompatProvider p : providers) {
             p.describeModifiers(stack, ctx.style(), (kind, prefix, label, star, info) -> descs.add(new PartDesc(kind, prefix, label, star, info)));
         }
@@ -88,6 +123,8 @@ public final class AttributeReader {
             });
         }
         StyleDef style = ctx.style();
+        Range range = vanilla ? range(stack, providers, groups, ctx) : null;
+        List<EnchantmentReader.Share> shares = new ArrayList<>(ench.shares());
         List<Built> totals = new ArrayList<>();
         List<TooltipLine> affixLines = new ArrayList<>();
         Component firstSlot = null;
@@ -99,26 +136,37 @@ public final class AttributeReader {
                 byAttr.computeIfAbsent(en.getKey(), k -> new ArrayList<>()).add(en.getValue());
             }
             for (Map.Entry<Holder<Attribute>, List<AttributeModifier>> en : byAttr.entrySet()) {
-                readAttribute(g.id, en.getKey(), en.getValue(), descs, ctx, totals, affixLines);
+                readAttribute(g.id, en.getKey(), en.getValue(), descs, ctx, totals, affixLines, shares, range);
             }
             if (totals.size() + affixLines.size() == before) continue;
             if (!any) firstSlot = g.slotName;
             any = true;
             if (g.source != null) out.activate(g.source);
         }
-        if (!any) return null;
+        if (!any && range == null) return null;
         if (vanilla) out.activate("statscope:attributes");
+        foldEnchantments(totals, ctx);
+        Built rangeLine = null;
+        if (range != null) {
+            // the entity interaction range of the held item goes into the attack range (concept 14.3)
+            totals.removeIf(b -> b.attr.is(Attributes.ENTITY_INTERACTION_RANGE) && range.groups.contains(b.entry.slotGroup()));
+            rangeLine = rangeLine(range, descs, ctx);
+            out.activate(RANGE_SOURCE);
+        }
         // core stats of the template, then everything else as base stats
         Set<Built> core = new LinkedHashSet<>();
         for (CoreStatSpec spec : ctx.rules().coreStats(ctx.template())) {
             Built b = pickCore(stack, spec, totals, core);
             if (b != null) core.add(b);
         }
+        boolean rangeInCore = rangeLine != null && "melee".equals(ctx.template());
+        if (rangeInCore) core.add(rangeLine);
         boolean firstCore = true;
         for (Built b : core) {
             addTotal(b, SectionId.CORE, !firstCore, style, ctx, out);
             firstCore = false;
         }
+        if (rangeLine != null && !rangeInCore) addTotal(rangeLine, SectionId.BASE, false, style, ctx, out);
         for (Built b : totals) {
             if (!core.contains(b)) addTotal(b, SectionId.BASE, false, style, ctx, out);
         }
@@ -127,8 +175,8 @@ public final class AttributeReader {
         return firstSlot;
     }
 
-    private static void readAttribute(String group, Holder<Attribute> attr, List<AttributeModifier> mods,
-                                      List<PartDesc> descs, DataContext ctx, List<Built> totals, List<TooltipLine> affixLines) {
+    private static void readAttribute(String group, Holder<Attribute> attr, List<AttributeModifier> mods, List<PartDesc> descs, DataContext ctx,
+                                      List<Built> totals, List<TooltipLine> affixLines, List<EnchantmentReader.Share> shares, @Nullable Range range) {
         Attribute a = attr.value();
         ResourceLocation attrId = attr.unwrapKey().map(k -> k.location()).orElse(ResourceLocation.withDefaultNamespace("unknown"));
         ResourceLocation baseId = a.getBaseId();
@@ -144,25 +192,20 @@ public final class AttributeReader {
         if (base != null) {
             // NeoForge's merging of base attributes: base value of the player + all operations in order
             double entityBase = ctx.player().getAttributeBaseValue(attr);
-            double b = base.amount() + entityBase, amt = b;
             List<AttributeModifier> children = new ArrayList<>();
-            for (AttributeModifier m : mods) {
-                if (m == base) continue;
-                children.add(m);
-                switch (m.operation()) {
-                    case ADD_VALUE -> b = amt = amt + m.amount();
-                    case ADD_MULTIPLIED_BASE -> amt += m.amount() * b;
-                    case ADD_MULTIPLIED_TOTAL -> amt *= 1 + m.amount();
-                }
-            }
+            for (AttributeModifier m : mods) if (m != base) children.add(m);
             List<AttributePart> parts = new ArrayList<>();
             parts.add(new AttributePart(AttributePart.Kind.BASE, base.id(), Operation.ADD_VALUE, base.amount() + entityBase, null, false));
             for (AttributeModifier m : children) parts.add(part(m, descs));
-            boolean merged = !children.isEmpty();
+            // damage per hit of enchantments (Sharpness) on top, not multiplied (Player.attack, measured in phase 3.5)
+            double perHit = takeShares(attrId, group, shares, parts);
+            double[] t = Totals.merged(entityBase, base.amount(), children, perHit);
+            double amt = t[0], b = t[1];
+            boolean merged = parts.size() > 1;
             MutableComponent text = a.toBaseComponent(amt, entityBase, merged, ctx.flag()).withStyle(merged ? ChatFormatting.GOLD : ChatFormatting.DARK_GREEN);
             AttributeEntry entry = entry(attrId, group, null, amt, parts);
-            totals.add(new Built(attr, entry, text, a.toValueComponent(null, amt, ctx.flag())));
-            affixLinesFor(attr, parts, descs, ctx, affixLines);
+            totals.add(new Built(attr, entry, text, a.toValueComponent(null, amt, ctx.flag()), b, entityBase, true));
+            affixLinesFor(attr, group, parts, descs, ctx, affixLines, range);
             return;
         }
         Map<Operation, List<AttributeModifier>> byOp = new EnumMap<>(Operation.class);
@@ -173,24 +216,161 @@ public final class AttributeReader {
             List<AttributeModifier> list = en.getValue();
             double sum = 0;
             for (AttributeModifier m : list) sum += m.amount();
-            if (sum == 0) continue;
             List<AttributePart> parts = new ArrayList<>();
             for (AttributeModifier m : list) parts.add(part(m, descs));
+            if (en.getKey() == Operation.ADD_VALUE) sum += takeShares(attrId, group, shares, parts);
+            if (sum == 0) continue;
             AttributeEntry entry = entry(attrId, group, en.getKey(), sum, parts);
             if (entry.affixOnly()) {
-                affixLinesFor(attr, parts, descs, ctx, affixLines);
+                affixLinesFor(attr, group, parts, descs, ctx, affixLines, range);
                 continue;
             }
             MutableComponent text;
-            if (list.size() == 1) {
+            if (list.size() == 1 && parts.size() == 1) {
                 text = a.toComponent(list.get(0), ctx.flag());
             } else {
                 text = a.toComponent(new AttributeModifier(AttributeUtil.FAKE_MERGED_ID, sum, en.getKey()), ctx.flag());
                 text = text.withStyle(text.getStyle().withColor(a.getMergedStyle(sum > 0)));
             }
-            totals.add(new Built(attr, entry, text, signedValue(a, en.getKey(), sum, ctx)));
-            affixLinesFor(attr, parts, descs, ctx, affixLines);
+            totals.add(new Built(attr, entry, text, signedValue(a, en.getKey(), sum, ctx), en.getKey() == Operation.ADD_VALUE ? sum : 0, 0, false));
+            affixLinesFor(attr, group, parts, descs, ctx, affixLines, range);
         }
+    }
+
+    /** Adds the enchantment damage shares of this attribute (only in the groups of the held item, once). */
+    private static double takeShares(ResourceLocation attrId, String group, List<EnchantmentReader.Share> shares, List<AttributePart> parts) {
+        if (!HELD.contains(group)) return 0;
+        double sum = 0;
+        for (java.util.Iterator<EnchantmentReader.Share> it = shares.iterator(); it.hasNext(); ) {
+            EnchantmentReader.Share s = it.next();
+            if (!s.attribute().equals(attrId)) continue;
+            parts.add(new AttributePart(AttributePart.Kind.ENCHANT, ResourceLocation.fromNamespaceAndPath("statscope", "enchantment_damage"),
+                Operation.ADD_VALUE, s.amount(), s.label(), false));
+            sum += s.amount();
+            it.remove();
+        }
+        return sum;
+    }
+
+    /**
+     * An attribute that only enchantments give stands only at the enchantment (decision at HALT 1 of phase 3.5). If the
+     * item has the attribute anyway (Power: "+40% Ranged Damage" on the bow's "8 Ranged Damage"), the enchantment share
+     * goes into that total: 8 × 1.4 = 11.2, like the game's value.
+     */
+    private static void foldEnchantments(List<Built> totals, DataContext ctx) {
+        for (Built e : List.copyOf(totals)) {
+            if (!e.entry.enchantOnly()) continue;
+            totals.remove(e);
+            Built target = null;
+            for (Built t : totals) {
+                if (t.attr.equals(e.attr) && !t.entry.enchantOnly() && covers(t.entry.slotGroup(), e.entry.slotGroup())
+                    && (t.baseLine || t.entry.operation() == Operation.ADD_VALUE)) {
+                    target = t;
+                    break;
+                }
+            }
+            if (target == null) continue;
+            double total = target.entry.total();
+            for (AttributePart p : e.entry.parts()) {
+                total = Totals.fold(total, target.addBase, p.operation(), p.amount());
+            }
+            List<AttributePart> parts = new ArrayList<>(target.entry.parts());
+            parts.addAll(e.entry.parts());
+            Attribute a = target.attr.value();
+            AttributeEntry entry = entry(target.entry.attribute(), target.entry.slotGroup(), target.entry.operation(), total, parts);
+            MutableComponent text;
+            Component value;
+            if (target.baseLine) {
+                text = a.toBaseComponent(total, target.entityBase, true, ctx.flag()).withStyle(ChatFormatting.GOLD);
+                value = a.toValueComponent(null, total, ctx.flag());
+            } else {
+                text = a.toComponent(new AttributeModifier(AttributeUtil.FAKE_MERGED_ID, total, Operation.ADD_VALUE), ctx.flag());
+                value = signedValue(a, Operation.ADD_VALUE, total, ctx);
+            }
+            totals.set(totals.indexOf(target), new Built(target.attr, entry, text, value, target.addBase, target.entityBase, target.baseLine));
+        }
+    }
+
+    /** A modifier of group {@code inner} also counts where {@code outer} is shown ("hand" covers the main hand). */
+    private static boolean covers(String outer, String inner) {
+        if (outer.equals(inner) || outer.equals("any")) return true;
+        if (outer.equals("hand")) return inner.equals("mainhand") || inner.equals("offhand");
+        if (outer.equals("armor")) return Set.of("head", "chest", "legs", "feet", "body").contains(inner);
+        return false;
+    }
+
+    // ------------------------------------------------------------------------------------------------ attack range
+
+    @Nullable
+    private static Range range(ItemStack stack, List<CompatProvider> providers, List<Group> groups, DataContext ctx) {
+        CompatProvider.WeaponRange wr = null;
+        Component weaponName = null;
+        for (CompatProvider p : providers) {
+            CompatProvider.WeaponRange w = p.weaponRange(stack);
+            if (w != null) {
+                wr = w;
+                weaponName = p.itemKind(stack);
+                break;
+            }
+        }
+        if (wr == null || !wr.hasAttacks()) return null;
+        Holder<Attribute> eir = Attributes.ENTITY_INTERACTION_RANGE;
+        List<AttributeModifier> mods = new ArrayList<>();
+        Set<String> held = new java.util.HashSet<>(HELD);
+        for (Group g : groups) {
+            if (!HELD.contains(g.id)) continue;
+            for (AttributeModifier m : g.mods.get(eir)) if (m.amount() != 0) mods.add(m);
+        }
+        boolean inComponent = false;
+        ItemAttributeModifiers comp = stack.get(DataComponents.ATTRIBUTE_MODIFIERS);
+        if (comp != null) for (ItemAttributeModifiers.Entry en : comp.modifiers()) if (en.attribute().is(eir)) inComponent = true;
+        AttackRange.Result r = AttackRange.compute(ctx.player().getAttributeBaseValue(eir), mods, inComponent, wr.attackRange(), wr.rangeBonus());
+        return new Range(r, held, List.copyOf(mods), weaponName);
+    }
+
+    /**
+     * "3.25 Attack Range" with its own breakdown for the info key: base value, range bonus of the weapon, modifiers of
+     * the item (affixes, gems) where they work; with a fixed range the note that range bonuses have no effect.
+     */
+    private static Built rangeLine(Range range, List<PartDesc> descs, DataContext ctx) {
+        AttackRange.Result r = range.result;
+        Style dim = Style.EMPTY.withColor(ctx.style().hybridColors().status());
+        List<AttributePart> parts = new ArrayList<>();
+        MutableComponent info = Component.empty();
+        if (r.caseNo() == 2) {
+            info.append(Component.translatable("statscope.range.fixed").withStyle(dim));
+        } else {
+            info.append(Component.translatable("statscope.breakdown", Component.literal(fmt(r.base())).withStyle(dim),
+                Component.translatable("statscope.part.base").withStyle(dim)));
+            if (r.bonus() != 0) {
+                info.append(Component.literal(" · ").withStyle(dim)).append(Component.translatable("statscope.breakdown",
+                    Component.literal(signed(r.bonus())).withStyle(dim),
+                    (range.weaponName != null ? range.weaponName.copy() : Component.translatable("statscope.part.weapon")).withStyle(dim)));
+            }
+            for (AttributeModifier m : range.modifiers) {
+                AttributePart p = part(m, descs);
+                parts.add(p);
+                Component label = switch (p.kind()) {
+                    case AFFIX, ENCHANT -> p.label() != null ? Component.literal(p.label().getString()).withStyle(dim) : Component.translatable("statscope.part.affix").withStyle(dim);
+                    case GEM -> Component.literal(p.label() != null ? p.label().getString() : "?").withStyle(Style.EMPTY.withColor(ctx.style().hybridColors().breakdownGem()));
+                    default -> Component.translatable("statscope.part.item").withStyle(dim);
+                };
+                String v = m.operation() == Operation.ADD_VALUE ? signed(m.amount()) : signed(m.amount() * 100) + "%";
+                info.append(Component.literal(" · ").withStyle(dim)).append(Component.translatable("statscope.breakdown", Component.literal(v).withStyle(dim), label));
+            }
+        }
+        AttributeEntry entry = entry(ResourceLocation.fromNamespaceAndPath("statscope", "attack_range"), "mainhand", null, r.value(), parts);
+        MutableComponent text = Component.literal(" ").append(Component.translatable("attribute.modifier.equals.0", fmt(r.value()),
+            Component.translatable(ATTACK_RANGE_KEY))).withStyle(ChatFormatting.DARK_GREEN);
+        return new Built(Attributes.ENTITY_INTERACTION_RANGE, entry, text, Component.literal(fmt(r.value())), r.value(), 0, true, info, ATTACK_RANGE_KEY);
+    }
+
+    private static String fmt(double v) {
+        return ItemAttributeModifiers.ATTRIBUTE_MODIFIER_FORMAT.format(v);
+    }
+
+    private static String signed(double v) {
+        return (v >= 0 ? "+" : "-") + fmt(Math.abs(v));
     }
 
     /** "+35%" / "-46%" / "+3" like NeoForge's plus/take lines. */
@@ -202,7 +382,7 @@ public final class AttributeReader {
     private static AttributeEntry entry(ResourceLocation attr, String group, @Nullable Operation op, double total, List<AttributePart> parts) {
         boolean improved = false, star = false;
         for (AttributePart p : parts) {
-            if (p.kind() == AttributePart.Kind.AFFIX || p.kind() == AttributePart.Kind.GEM) improved = true;
+            if (p.kind() == AttributePart.Kind.AFFIX || p.kind() == AttributePart.Kind.GEM || p.kind() == AttributePart.Kind.ENCHANT) improved = true;
             if (p.star()) star = true;
         }
         return new AttributeEntry(attr, group, op, total, List.copyOf(parts), improved, star);
@@ -219,17 +399,35 @@ public final class AttributeReader {
     }
 
     /** "◆ +9.5 Attack Damage" in the affix section, one line per affix modifier (concept 3.3). */
-    private static void affixLinesFor(Holder<Attribute> attr, List<AttributePart> parts, List<PartDesc> descs, DataContext ctx, List<TooltipLine> out) {
+    private static void affixLinesFor(Holder<Attribute> attr, String group, List<AttributePart> parts, List<PartDesc> descs, DataContext ctx,
+                                      List<TooltipLine> out, @Nullable Range range) {
         StyleDef.Bullets bullets = ctx.style().bullets();
+        // with Better Combat data the entity interaction range of the held weapon is its attack range (HALT 1, phase 3.5)
+        boolean asRange = range != null && attr.is(Attributes.ENTITY_INTERACTION_RANGE) && range.groups.contains(group);
+        boolean noEffect = asRange && !range.result.modifiersWork();
         for (AttributePart p : parts) {
             if (p.kind() != AttributePart.Kind.AFFIX) continue;
             Attribute a = attr.value();
             MutableComponent text = a.toComponent(new AttributeModifier(p.modifierId(), p.amount(), p.operation()), ctx.flag());
+            String nameKey = null;
+            if (asRange) {
+                nameKey = ATTACK_RANGE_KEY;
+                // NeoForge's wording, only the name swapped (keeps the format of icon packs)
+                String eirName = Component.translatable(a.getDescriptionId()).getString();
+                String rangeName = Component.translatable(ATTACK_RANGE_KEY).getString();
+                text = Component.literal(text.getString().replace(eirName, rangeName)).withStyle(text.getStyle());
+            }
             String bullet = p.star() ? bullets.affixStar() : bullets.affix();
-            Style color = Style.EMPTY.withColor(ctx.style().colors().affix());
-            Stat stat = stat(attr, text, ctx.style().colors().affix(), signedValue(a, p.operation(), p.amount(), ctx), p.star());
+            TextColor color0 = noEffect ? ctx.style().colors().dim() : ctx.style().colors().affix();
+            Style color = Style.EMPTY.withColor(color0);
+            Stat stat = stat(attr, nameKey, text, color0, signedValue(a, p.operation(), p.amount(), ctx), p.star());
             out.add(TooltipLine.data(iconLine(bullet, color, stat), SectionId.AFFIXES, "statscope", "data:affix_stat", Visibility.ALWAYS)
                 .withPayload(stat.payload));
+            if (noEffect) {
+                out.add(TooltipLine.data(Component.literal("   ").append(Component.translatable("statscope.range.no_effect")).withStyle(color),
+                    SectionId.AFFIXES, "statscope", "data:affix_stat_no_effect", Visibility.ALWAYS)
+                    .withPayload(new Payload.Paragraph("note", Component.translatable("statscope.range.no_effect").withStyle(color), false, null)));
+            }
             PartDesc d = descOf(p, descs);
             if (d != null && d.info != null) {
                 out.add(TooltipLine.data(Component.literal("   ").append(d.info), SectionId.AFFIXES, "statscope", "data:affix_stat_info", Visibility.CTRL));
@@ -254,12 +452,21 @@ public final class AttributeReader {
     private static void addTotal(Built b, SectionId section, boolean named, StyleDef style, DataContext ctx, DataOutput out) {
         AttributeEntry e = b.entry;
         TextColor improved = e.improved() ? style.colors().improved() : null;
-        Stat stat = stat(b.attr, b.text, improved, b.value, e.star());
+        Stat stat = stat(b.attr, b.nameKey, b.text, improved, b.value, e.star());
         MutableComponent line = iconLine(style.bullets().base(), Style.EMPTY, stat);
         if (e.star()) line.append(Component.literal(" " + style.bullets().star()).withStyle(Style.EMPTY.withColor(style.hybridColors().star())));
         out.add(TooltipLine.data(line, section, "statscope", section == SectionId.CORE ? "data:core" : "data:base", Visibility.ALWAYS)
             .withAttribute(e).withPayload(stat.payload));
-        if (e.parts().size() > 1 || e.improved()) breakdown(b, section, named, style, ctx, out);
+        if (b.info != null) {
+            Style dim = Style.EMPTY.withColor(style.hybridColors().status());
+            MutableComponent l = Component.empty();
+            if (named) l.append(Component.literal(Texts.stripIcon(Component.translatable(b.nameKey != null ? b.nameKey : b.attr.value().getDescriptionId()).getString()) + ": ").withStyle(dim));
+            l.append(b.info);
+            out.add(TooltipLine.data(Component.literal("   " + style.bullets().breakdown()).withStyle(dim).append(l), section, "statscope", "data:breakdown",
+                Visibility.CTRL).withAttribute(e).withPayload(new Payload.Paragraph("breakdown", l, false, null)));
+        } else if (e.parts().size() > 1 || e.improved()) {
+            breakdown(b, section, named, style, ctx, out);
+        }
     }
 
     /**
@@ -279,7 +486,7 @@ public final class AttributeReader {
         boolean first = true;
         for (AttributePart p : b.entry.parts()) {
             Component value;
-            if (b.entry.operation() == null && p.kind() == AttributePart.Kind.BASE && p.modifierId().equals(a.getBaseId())) {
+            if (b.entry.operation() == null && p.kind() == AttributePart.Kind.BASE && p.modifierId().equals(a.getBaseId()) && first) {
                 value = a.toValueComponent(null, p.amount(), ctx.flag());
             } else {
                 MutableComponent v = a.toValueComponent(p.operation(), Math.abs(p.amount()), ctx.flag());
@@ -291,6 +498,7 @@ public final class AttributeReader {
                 case AFFIX -> (p.label() != null ? Component.literal(p.label().getString()) : Component.translatable("statscope.part.affix")).withStyle(dim);
                 case GEM -> Component.literal(p.label() != null ? p.label().getString() : "?")
                     .withStyle(Style.EMPTY.withColor(style.hybridColors().breakdownGem()));
+                case ENCHANT -> Component.literal(p.label() != null ? p.label().getString() : "?").withStyle(dim);
             };
             if (!first) l.append(Component.literal(" · ").withStyle(dim));
             first = false;
@@ -310,8 +518,12 @@ public final class AttributeReader {
      * without the icon, in the line color (or the override, e.g. "improved").
      */
     private static Stat stat(Holder<Attribute> attr, Component text, @Nullable TextColor override, Component value, boolean star) {
+        return stat(attr, null, text, override, value, star);
+    }
+
+    private static Stat stat(Holder<Attribute> attr, @Nullable String nameKey, Component text, @Nullable TextColor override, Component value, boolean star) {
         String s = text.getString();
-        String nameString = Component.translatable(attr.value().getDescriptionId()).getString();
+        String nameString = Component.translatable(nameKey != null ? nameKey : attr.value().getDescriptionId()).getString();
         int icon = Glyphs.firstIcon(nameString);
         if (icon >= 0) {
             s = Glyphs.strip(s, icon);

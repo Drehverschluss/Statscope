@@ -122,6 +122,12 @@ public final class Texts {
         return new IconSplit(icon, trimStart(out));
     }
 
+    /** The string without its first icon glyph and the formatting codes around it, trimmed ("Attack Range"). */
+    public static String stripIcon(String s) {
+        int icon = Glyphs.firstIcon(s);
+        return (icon >= 0 ? Glyphs.strip(s, icon) : s).strip();
+    }
+
     /** Icon glyph and the rest of a line. */
     public record IconSplit(int icon, Component rest) {}
 

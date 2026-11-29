@@ -294,6 +294,8 @@ public final class HybridView {
                 gemRow(gem, out);
             } else if (p instanceof Payload.SetBonus set) {
                 setRow(set, out);
+            } else if (p instanceof Payload.Enchant en) {
+                enchantRow(en, out);
             } else if (id == SectionId.BASE && !accent(l)) {
                 stat(l, null, out);
             } else if (id == SectionId.ENCHANTMENTS && "enchantment".equals(l.ruleId()) && !isRed(l.text())) {
@@ -406,6 +408,7 @@ public final class HybridView {
                 wrapped(prefix, p.body(), List.of(), LEFT, 0, accent, 1F, out);
             }
             case "set_piece", "set_piece_worn" -> wrapped(List.of(), p.body(), List.of(), LEFT, 0, accent, small, out);
+            case "note" -> wrapped(List.of(text(Component.literal(" "), 1F)), p.body(), List.of(), LEFT, iconCol, accent, small, out);
             default -> wrapped(List.of(), p.body(), List.of(), LEFT, 0, accent,
                 accent && (l.visibility() == Visibility.CTRL || p.kind().equals("explanation")) ? small : 1F, out);
         }
@@ -419,6 +422,33 @@ public final class HybridView {
         Texts.IconSplit sp = Texts.splitIcon(gem.bonus());
         if (iconCol > 0) prefix.add(iconCell(sp.icon()));
         wrapped(prefix, Texts.trimStart(sp.rest()), List.of(), LEFT, 0, false, 1F, out);
+    }
+
+    /**
+     * Enchantment (phase 3.5): [icon column] name and level as the game writes them, the numbers small behind; a long
+     * line wraps after the name.
+     */
+    private void enchantRow(Payload.Enchant en, List<Object> out) {
+        List<Cell> prefix = new ArrayList<>();
+        if (iconCol > 0) prefix.add(iconCell(en.icon()));
+        else if (en.icon() >= 0) prefix.add(text(Component.empty().append(icon(en.icon())).append(" "), 1F));
+        if (en.value() == null) {
+            wrapped(prefix, en.name(), List.of(), LEFT, 0, false, 1F, out);
+            return;
+        }
+        Cell value = text(Component.literal("  ").append(en.value()), small);
+        int pw = 0;
+        for (Cell c : prefix) pw += c.width();
+        int nameWidth = (int) Math.ceil(m.width(en.name()));
+        if (pw + nameWidth + value.width() <= wrapAt) {
+            List<Cell> cells = new ArrayList<>(prefix);
+            cells.add(text(en.name(), 1F));
+            cells.add(value);
+            out.add(row(cells, LEFT, 0, false));
+        } else {
+            wrapped(prefix, en.name(), List.of(), LEFT, 0, false, 1F, out);
+            wrapped(List.of(new Cell(null, null, 1F, pw, 0)), en.value(), List.of(), LEFT, 0, false, small, out);
+        }
     }
 
     /** "Astral Regalia ◆ ◆ ◇ ◇ 2/4". */

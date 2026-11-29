@@ -1,0 +1,59 @@
+{
+  "format": 1,
+  "enchantment_effects": {
+    "minecraft:damage": "damage",
+    "minecraft:attributes": "attribute",
+    "minecraft:damage_protection": "protection",
+    "minecraft:item_damage": "other",
+    "minecraft:knockback": "other",
+    "minecraft:post_attack": "other",
+    "minecraft:armor_effectiveness": "other",
+    "minecraft:smash_damage_per_fallen_block": "other",
+    "minecraft:repair_with_xp": "other",
+    "minecraft:projectile_piercing": "other",
+    "minecraft:projectile_count": "other",
+    "minecraft:projectile_spawned": "other",
+    "minecraft:crossbow_charge_time": "other",
+    "minecraft:trident_return_acceleration": "other",
+    "minecraft:trident_spin_attack_strength": "other",
+    "minecraft:fishing_time_reduction": "other",
+    "minecraft:fishing_luck_bonus": "other",
+    "minecraft:equipment_drops": "other",
+    "minecraft:ammo_use": "flag",
+    "minecraft:block_experience": "flag",
+    "minecraft:mob_experience": "flag",
+    "minecraft:projectile_spread": "flag",
+    "minecraft:hit_block": "flag",
+    "minecraft:tick": "flag",
+    "minecraft:location_changed": "flag",
+    "minecraft:damage_immunity": "flag",
+    "minecraft:prevent_equipment_drop": "flag",
+    "minecraft:prevent_armor_change": "flag",
+    "minecraft:crossbow_charging_sounds": "flag",
+    "minecraft:trident_sound": "flag"
+  },
+  "enchantment_conditions": [
+    { "id": "arrow", "match": { "entity": "direct_attacker", "type": "#minecraft:arrows" }, "always": true, "damage_kind": "arrow_base" },
+    { "id": "player_attacker", "match": { "entity": "attacker", "type": "minecraft:player" }, "always": true },
+    { "id": "direct_hit", "match": { "damage_direct": true }, "always": true },
+    { "id": "normal_damage", "match": { "damage_tag": "!minecraft:bypasses_invulnerability" }, "always": true },
+
+    { "id": "undead", "match": { "entity": "this", "type": "#minecraft:sensitive_to_smite" }, "text": "statscope.enchantment.condition.undead" },
+    { "id": "arthropods", "match": { "entity": "this", "type": "#minecraft:sensitive_to_bane_of_arthropods" }, "text": "statscope.enchantment.condition.arthropods" },
+    { "id": "aquatic", "match": { "entity": "this", "type": "#minecraft:sensitive_to_impaling" }, "text": "statscope.enchantment.condition.aquatic" },
+    { "id": "illagers", "match": { "entity": "this", "type": "#nova_structures:illager" }, "text": "statscope.enchantment.condition.illagers" },
+    { "id": "raiders", "match": { "entity": "this", "type": "#minecolonies:raiders" }, "text": "statscope.enchantment.condition.raiders" },
+    { "id": "sculk", "match": { "entity": "this", "type": "#deeperdarker:sensitive_to_sculk_smite" }, "text": "statscope.enchantment.condition.sculk" },
+    { "id": "players", "match": { "entity": "this", "type": "minecraft:player" }, "text": "statscope.enchantment.condition.players" },
+
+    { "id": "fall", "match": { "damage_tag": "minecraft:is_fall" }, "text": "statscope.enchantment.condition.fall" },
+    { "id": "fire", "match": { "damage_tag": "minecraft:is_fire" }, "text": "statscope.enchantment.condition.fire" },
+    { "id": "explosion", "match": { "damage_tag": "minecraft:is_explosion" }, "text": "statscope.enchantment.condition.explosion" },
+    { "id": "projectile", "match": { "damage_tag": "minecraft:is_projectile" }, "text": "statscope.enchantment.condition.projectile" },
+    { "id": "magic", "match": { "damage_tag": "c:is_magic" }, "text": "statscope.enchantment.condition.magic" }
+  ],
+  "enchantments": {
+    "minecraft:looting": { "category": "code" },
+    "minecraft:fortune": { "category": "code" }
+  }
+}

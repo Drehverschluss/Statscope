@@ -5,12 +5,14 @@ import com.drehverschluss.statscope.core.style.StyleDef;
 import com.google.common.collect.Multimap;
 import java.util.function.Consumer;
 import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantment;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -62,6 +64,34 @@ public interface CompatProvider {
     default Component headerExtra(ItemStack stack) {
         return null;
     }
+
+    /**
+     * Better Combat weapon data of the item (attack range, range bonus, two-handed), or null (concept 14.3).
+     */
+    @Nullable
+    default WeaponRange weaponRange(ItemStack stack) {
+        return null;
+    }
+
+    /**
+     * Enchantment levels this mod adds through NeoForge's {@code GetEnchantmentLevelEvent} (Apotheosis gems and
+     * affixes), one call per source and enchantment, for the info key ("V + 2 Endersurge").
+     */
+    default void enchantmentLevels(ItemStack stack, HolderLookup.RegistryLookup<Enchantment> lookup, LevelSink sink) {}
+
+    /** Receives added enchantment levels. */
+    interface LevelSink {
+        void level(Holder<Enchantment> enchantment, int added, Component source);
+    }
+
+    /**
+     * Weapon data of Better Combat.
+     *
+     * @param attackRange fixed attack range, 0 = none
+     * @param rangeBonus  range bonus on top of the player's range
+     * @param hasAttacks  the weapon has attacks (Better Combat only then shows a range)
+     */
+    record WeaponRange(double attackRange, double rangeBonus, boolean twoHanded, boolean hasAttacks) {}
 
     /** Receives attribute groups outside the vanilla slot groups. */
     interface GroupSink {

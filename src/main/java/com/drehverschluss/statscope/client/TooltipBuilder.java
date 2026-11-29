@@ -53,8 +53,8 @@ public final class TooltipBuilder {
         DataOutput out = new DataOutput();
         List<CompatProvider> providers = CompatManager.active();
         for (CompatProvider p : providers) p.contribute(stack, ctx, out);
-        Component slotName = null;
-        slotName = AttributeReader.read(stack, skips != null ? skips : AttributeReader.Skips.NONE, skips != null, providers, ctx, out);
+        EnchantmentReader.Result ench = EnchantmentReader.read(stack, providers, ctx, out);
+        Component slotName = AttributeReader.read(stack, skips != null ? skips : AttributeReader.Skips.NONE, skips != null, providers, ctx, out, ench);
         if (slotName == null && stack.getItem() instanceof ArmorItem armor) slotName = AttributeReader.slotName(EquipmentSlotGroup.bySlot(armor.getEquipmentSlot()));
         durability(stack, out);
 

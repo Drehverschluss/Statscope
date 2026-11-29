@@ -143,6 +143,32 @@ public final class CompatManager {
             scratch.forEach(Runnable::run);
         }
 
+        @Nullable
+        @Override
+        public WeaponRange weaponRange(ItemStack stack) {
+            if (failed) return null;
+            try {
+                return inner.weaponRange(stack);
+            } catch (Throwable t) {
+                fail(t);
+                return null;
+            }
+        }
+
+        @Override
+        public void enchantmentLevels(ItemStack stack, net.minecraft.core.HolderLookup.RegistryLookup<net.minecraft.world.item.enchantment.Enchantment> lookup,
+                                      LevelSink sink) {
+            if (failed) return;
+            List<Runnable> scratch = new ArrayList<>();
+            try {
+                inner.enchantmentLevels(stack, lookup, (e, added, source) -> scratch.add(() -> sink.level(e, added, source)));
+            } catch (Throwable t) {
+                fail(t);
+                return;
+            }
+            scratch.forEach(Runnable::run);
+        }
+
         @Override
         public int headerInset(ItemStack stack) {
             if (failed) return -1;

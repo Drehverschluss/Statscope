@@ -24,6 +24,10 @@ public record AttributeEntry(ResourceLocation attribute, String slotGroup, @Null
         return parts.stream().anyMatch(p -> p.kind() == AttributePart.Kind.GEM);
     }
 
+    public boolean enchantOnly() {
+        return !parts.isEmpty() && parts.stream().allMatch(p -> p.kind() == AttributePart.Kind.ENCHANT);
+    }
+
     public boolean affixOnly() {
         return !parts.isEmpty() && parts.stream().allMatch(p -> p.kind() == AttributePart.Kind.AFFIX);
     }

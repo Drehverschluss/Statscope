@@ -1,5 +1,6 @@
 package com.drehverschluss.statscope.core.rules;
 
+import com.drehverschluss.statscope.core.enchant.EnchantRules;
 import com.drehverschluss.statscope.core.model.SectionId;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -33,7 +34,8 @@ import org.jetbrains.annotations.Nullable;
  *   "core_stats": { "melee": [ { "attributes": ["minecraft:generic.attack_damage"] } ] },
  *   "affix_sections": { "codec_types": { "apotheosis:damage_reduction": "resistances" },
  *                       "affix_types": { "stat": "affixes" } },
- *   "line_rules": [ … see {@link LineRule} … ] }
+ *   "line_rules": [ … see {@link LineRule} … ],
+ *   "enchantment_effects": …, "enchantment_conditions": [ … ], "enchantments": … see {@link EnchantRules} }
  * </pre>
  */
 public final class RuleSet {
@@ -49,6 +51,7 @@ public final class RuleSet {
     private final Map<String, SectionId> affixTypeSections;
     private final List<LineRule> lineRules;
     private final List<LineRule> styleRules;
+    private final EnchantRules enchantRules;
 
     private RuleSet(Builder b) {
         this.apotheosisCategories = Map.copyOf(b.apotheosisCategories);
@@ -62,6 +65,12 @@ public final class RuleSet {
         for (LineRule r : b.lineRules.values()) (r.match().isStyleOnly() ? style : key).add(r);
         this.lineRules = Collections.unmodifiableList(key);
         this.styleRules = Collections.unmodifiableList(style);
+        this.enchantRules = new EnchantRules(Map.copyOf(b.enchantEffects), List.copyOf(b.enchantConditions.values()), Map.copyOf(b.enchantOverrides));
+    }
+
+    /** Enchantment rules (concept 14.1). */
+    public EnchantRules enchantments() {
+        return enchantRules;
     }
 
     @Nullable
@@ -118,6 +127,9 @@ public final class RuleSet {
         private final Map<String, SectionId> codecSections = new LinkedHashMap<>();
         private final Map<String, SectionId> affixTypeSections = new LinkedHashMap<>();
         private final Map<String, LineRule> lineRules = new LinkedHashMap<>();
+        private final Map<String, EnchantRules.Category> enchantEffects = new LinkedHashMap<>();
+        private final Map<String, EnchantRules.ConditionRule> enchantConditions = new LinkedHashMap<>();
+        private final Map<String, EnchantRules.Override> enchantOverrides = new LinkedHashMap<>();
         private int files, errors;
 
         public int files() {
@@ -145,6 +157,30 @@ public final class RuleSet {
             if (o.has("core_stats")) coreStats(name, o.get("core_stats"), log);
             if (o.has("affix_sections")) affixSections(name, o.get("affix_sections"), log);
             if (o.has("line_rules")) lineRules(name, o.get("line_rules"), log);
+            if (o.has("enchantment_effects")) {
+                stringMap(name, "enchantment_effects", o.get("enchantment_effects"), log, (k, v) ->
+                    decode(name, "enchantment_effects." + k, EnchantRules.Category.CODEC, new com.google.gson.JsonPrimitive(v), log)
+                        .ifPresent(c -> enchantEffects.put(k, c)));
+            }
+            if (o.has("enchantment_conditions")) {
+                forEach(name, "enchantment_conditions", o.get("enchantment_conditions"), log, (path, el) ->
+                    decode(name, path, EnchantRules.ConditionRule.CODEC, el, log).ifPresent(r -> {
+                        enchantConditions.remove(r.id());
+                        if (!r.disabled()) enchantConditions.put(r.id(), r);
+                    }));
+            }
+            if (o.has("enchantments")) {
+                if (!o.get("enchantments").isJsonObject()) {
+                    error(log, name, "enchantments", "not an object");
+                } else {
+                    for (Map.Entry<String, JsonElement> en : o.getAsJsonObject("enchantments").entrySet()) {
+                        decode(name, "enchantments." + en.getKey(), EnchantRules.Override.CODEC, en.getValue(), log).ifPresent(ov -> {
+                            enchantOverrides.remove(en.getKey());
+                            if (!ov.disabled()) enchantOverrides.put(en.getKey(), ov);
+                        });
+                    }
+                }
+            }
             return this;
         }
 
