@@ -8,7 +8,10 @@ modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
 displayURL="https://github.com/Drehverschluss/Statscope"
+logoFile="statscope.png"
+logoBlur=false
 authors="${mod_authors}"
+credits="Background, frame and head of the tooltip come from Tooltip Overhaul by Xylonity and ModderG (recommended, not bundled). Optional support for Apotheosis, Spell Engine, RarityCore, Curios and others reads their data only; no code of these mods is copied or bundled. The styles are inspired by Diablo and Path of Exile and are not affiliated with them. See CREDITS.md in the source repository."
 description='''${mod_description}'''
 # Client-only mod without a server part: never mark a server as incompatible
 displayTest="IGNORE_ALL_VERSION"
@@ -33,7 +36,7 @@ config="statscope.mixins.json"
     side="BOTH"
 
 [[dependencies.${mod_id}]]
-    # Optional: draws background, frame and header of the tooltip
+    # Optional, recommended: draws background, frame and head of the tooltip
     modId="tooltipoverhaul"
     type="optional"
     versionRange="[2.1.1,)"
@@ -65,7 +68,7 @@ config="statscope.mixins.json"
     side="CLIENT"
 
 [[dependencies.${mod_id}]]
-    # Optional: rarity tier in the type line
+    # Optional: rarity tier in the head (or the type line)
     modId="raritycore"
     type="optional"
     versionRange="[1211.14.9,)"
@@ -89,7 +92,7 @@ config="statscope.mixins.json"
     side="CLIENT"
 
 [[dependencies.${mod_id}]]
-    # Optional: attributes of curios (rings, necklaces) for the core stat
+    # Optional: attributes of curios (rings, necklaces) and the ring comparison
     modId="curios"
     type="optional"
     versionRange="[9.5.1,)"
