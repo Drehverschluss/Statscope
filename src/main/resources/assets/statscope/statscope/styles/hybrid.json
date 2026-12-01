@@ -59,7 +59,9 @@
     "socket_empty": "◇",
     "set_active": "◆",
     "set_inactive": "◇",
-    "bonus_active": "▲ "
+    "bonus_active": "▲ ",
+    "gem": "◇ ",
+    "gem_effect": "◇ "
   },
   "legendary": { "display": "paragraph" },
   "separators": { "between_sections": "blank", "between_groups": "ornament", "glyph": "◆" },

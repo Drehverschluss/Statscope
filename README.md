@@ -81,11 +81,11 @@ All integrations are optional. Without them, the matching part of the tooltip is
 From top to bottom (every section only shows when it has content):
 
 - **Type line:** slot, two-handed, power level, enchantment slots. With Tooltip Overhaul, the rarity tier with its stars sits right under the item name ("Legendary ★★★★★"), in Tooltip Overhaul's rating line.
-- **Core stats** in large print, chosen per kind of item: Attack Damage, Attack Speed and Attack Range for melee weapons, Ranged Damage and Pull Time for bows, the strongest spell power for caster gear, Armor and Toughness for armor. Only numbers that are on the item, no DPS. Jewelry and tools have no big core stat.
-- **Base values:** the other attributes of the item, each with its icon in front.
-- **Affixes, resistances, effects, legendary power** (Apotheosis): stat affixes with ◆ and ★ for rolls above the maximum, damage reductions in their own section, legendary powers with name and description.
-- **Sockets** with the gem image and its bonus, empty sockets as ◇.
-- **Enchantments** with their real numbers ("Sharpness V +3 Attack Damage"), read from the enchantment registry, including levels added by gems and affixes.
+- **Core stats** in large print, chosen per kind of item: Attack Damage, Attack Speed and Attack Range for melee weapons, Ranged Damage and Pull Time for bows, every spell school of a staff (equal values folded into one line: "+5 Spell Power" with the schools below), Armor with Toughness, Max Health and Max Mana for armor and robes. Only numbers from the item itself and its power level, no DPS. Jewelry and tools have no big core stat.
+- **Base values:** the other attributes of the item, each with its icon in front. Values that only affixes or gems give stand with the affixes.
+- **Affixes, resistances, effects, legendary power** (Apotheosis): stat affixes with ◆ and ★ for rolls above the maximum (with a gem on the same value: affix and gem together), values and bonuses only a gem gives with ◇, damage reductions in their own section, legendary powers with name and description.
+- **Sockets** with the gem image and its name, empty sockets as ◇; Ctrl shows the bonus with its effective value.
+- **Enchantments** with name and level as in the game; Ctrl shows their real numbers ("+3 Attack Damage"), read from the enchantment registry, including levels added by gems and affixes.
 - **Set bonus** (Spell Engine): set name, pieces worn, active bonuses green, inactive grey.
 - **Spells** in one line ("Spell: Flurry").
 - **Other:** every line Statscope cannot place, in its original order.
@@ -171,7 +171,7 @@ Every file has `"format": 1`. Rules are merged by `id`, so a pack only writes th
 
 - **Tooltip Overhaul:** draws background, frame and head; Statscope adds the rarity tier to its rating line, builds its pinned tooltips and switches its comparison off (small mixins, each one optional; if one fails after an update, Statscope logs it and that part falls back). Without Tooltip Overhaul, the vanilla frame is used and the rarity tier moves into the type line.
 - **Apotheosis:** affixes, sockets, gems, rarity and durability bonus are read from the item data; Apotheosis' own affix lines are replaced. Apotheosis' comparison on the same key: Statscope logs a hint once (unbind *Compare Equipment* or turn `Enable Equipment Comparisons` off).
-- **Spell Engine / Spell Power:** spells, passives and set bonuses from the data, spell details on Alt; caster gear by its spell school.
+- **Spell Engine / Spell Power:** spells, passives and set bonuses from the data, spell details on Alt; the spell schools from Spell Power's registry (magic schools only, also those of add-ons like More RPG Library) for caster gear and its core stats.
 - **RarityCore:** rarity tier with stars in the head.
 - **Curios API:** ring and necklace values with their slot, read like Curios does, and the comparison against the ring that is replaced (with two ring slots, the one Accessories would fill). This works with Curios itself and with Accessories through its Curios compat layer; then Accessories' own "When Equipped:" block is replaced by Statscope's values.
 - **Accessories alone** (without the Curios API): its slot and attribute lines are sorted into the tooltip as they are, but there are no ring values from the data and no ring comparison.

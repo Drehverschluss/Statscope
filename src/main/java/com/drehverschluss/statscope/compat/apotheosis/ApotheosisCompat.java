@@ -123,6 +123,14 @@ public final class ApotheosisCompat implements CompatProvider {
         }
     }
 
+    /** "Mythic" in its color: the Apotheosis rarity of the item (style field apotheosis_rarity_word, 0.1.1). */
+    @Nullable
+    @Override
+    public Component rarityWord(ItemStack stack) {
+        var holder = AffixHelper.getRarity(stack);
+        return holder.isBound() ? holder.get().toComponent() : null;
+    }
+
     /** Apotheosis compares on its own key (left Shift by default) when its config allows it (concept 4.1). */
     @Nullable
     @Override
@@ -211,19 +219,48 @@ public final class ApotheosisCompat implements CompatProvider {
             .withPayload(new Payload.Paragraph("explanation", c, false, effectKey)));
     }
 
-    /** Filled sockets with gem picture and bonus, all empty ones in one line (style "sockets.display": "compact"). */
+    /**
+     * Filled sockets with gem picture and name, all empty ones in one line (style "sockets.display": "compact").
+     * <p>
+     * 0.1.1 (concept 15.3/15.4): the socket line names the gem in the color of its purity; the values stand in the affix
+     * group (attribute lines). With the info key the bonus with its effective value: Afterwear scales gem modifiers too
+     * ("+24.45% Crit Chance · nominal +25% · wear ×0.98"). A gem bonus without an attribute (effects, durability,
+     * enchantment levels) becomes an effect line of its own ("◇"), so it is not lost with the name in the socket.
+     */
     private static void sockets(ItemStack stack, AttributeTooltipContext actx, StyleDef style, DataOutput out) {
         int sockets = SocketHelper.getSockets(stack);
         if (sockets <= 0) return;
+        com.drehverschluss.statscope.client.ModifierAmounts mods = com.drehverschluss.statscope.client.ModifierAmounts.of(stack);
         int empty = 0;
+        java.util.Map<String, Integer> seen = new java.util.HashMap<>();
         for (GemInstance g : SocketHelper.getGems(stack)) {
             if (!g.isValid()) {
                 empty++;
                 continue;
             }
             Component bonus = g.getSocketBonusTooltip(actx);
-            out.add(TooltipLine.data(Component.literal(style.bullets().socketFilled() + " ").append(bonus), SectionId.SOCKETS, "apotheosis",
-                "data:socket", Visibility.ALWAYS).withPayload(new Payload.Gem(g.gemStack(), bonus)).withIdent(TooltipLine.Ident.of("gem:" + g.gem().getId(), g.gemStack().getHoverName())));
+            Component name = g.gemStack().getHoverName();
+            String gemId = g.gem().getId().toString();
+            int n = seen.merge(gemId, 1, Integer::sum);
+            String suffix = n > 1 ? "#" + n : "";
+            out.add(TooltipLine.data(Component.literal(style.bullets().socketFilled() + " ").append(name), SectionId.SOCKETS, "apotheosis",
+                "data:socket", Visibility.ALWAYS).withPayload(new Payload.Gem(g.gemStack(), bonus, name)).withIdent(TooltipLine.Ident.of("gem:" + gemId + suffix, name)));
+            // info key: the bonus with its effective value
+            String socketPrefix = g.gem().getId() + "_modifier_" + g.category().getSlots().id().toShortLanguageKey() + "_" + g.slot();
+            Component info = mods.effective(socketPrefix, actx.flag(), style);
+            if (info == null) info = bonus;
+            Style dim = Style.EMPTY.withColor(style.hybridColors().status());
+            out.add(TooltipLine.data(Component.literal("   ").append(Component.empty().append(info).withStyle(dim)), SectionId.SOCKETS, "apotheosis",
+                "data:socket_info", Visibility.CTRL).withPayload(new Payload.Paragraph("socket_info", Component.empty().append(info).withStyle(dim), false, null)));
+            // a bonus without an attribute: an effect line in the affix group
+            if (!mods.any(g.gem().getId() + "_modifier_") && !bonus.getString().isBlank()) {
+                Component body = Component.empty().append(bonus).withStyle(Style.EMPTY.withColor(style.hybridColors().effect()));
+                out.add(TooltipLine.data(Component.literal(style.bullets().gemEffect()).append(body), SectionId.EFFECTS, "apotheosis", "data:gem_effect",
+                    Visibility.ALWAYS).withPayload(new Payload.Paragraph("gem_effect", body, false, Texts.effectKey(bonus)))
+                    .withIdent(TooltipLine.Ident.of("gem_effect:" + gemId + suffix, name)));
+                out.add(TooltipLine.data(Component.literal("   ").append(Component.empty().append(name)), SectionId.EFFECTS, "apotheosis",
+                    "data:gem_effect_info", Visibility.CTRL).withPayload(new Payload.Paragraph("gem_effect_info", Component.empty().append(name), false, null)));
+            }
         }
         if (empty > 0) {
             MutableComponent c = Component.empty();

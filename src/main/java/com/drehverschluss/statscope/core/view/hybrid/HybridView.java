@@ -461,6 +461,10 @@ public final class HybridView {
         for (TooltipLine l : lines) (accent(l) ? extra : main).add(l);
         String display = style.coreStats().display();
         boolean large = "large".equals(display);
+        if (cv == null && !opt.ctrl && foldSchools(main, display, align, out)) {
+            for (TooltipLine l : extra) plain(l, LEFT, out);
+            return;
+        }
         if (!main.isEmpty() && large) {
             TooltipLine first = main.get(0);
             // the breakdown of the big value goes right under it, the others under the small line
@@ -513,7 +517,8 @@ public final class HybridView {
                     CompareResult.Mark mk = markOf(l);
                     if (mk != null) c.append(" ").append(markText(mk));
                 }
-                if (any) out.add(row(List.of(text(c, small)), align, 0, false));
+                // breaks only at " · " (four core stats of armor are wider than the tooltip, 0.1.1)
+                if (any) wrapped(List.of(), c, List.of(), align, 0, false, small, out);
             }
         } else if ("property".equals(display)) {
             // phase 5 (Path of Exile): "Attack Damage: 24.77", the breakdown of each value right under it
@@ -537,6 +542,134 @@ public final class HybridView {
             for (TooltipLine l : main) stat(l, null, align, out);
         }
         for (TooltipLine l : extra) plain(l, LEFT, out);
+    }
+
+    /**
+     * Several spell schools as core stats (0.1.1, concept 15.10), without the info key and without a comparison: schools
+     * with the same shown value fold together under the name they share, the highest value large, the others small below
+     * in falling order (variant A). "Healing Power" has no shared name and stays on its own.
+     * <pre>
+     *            +7 Fire Spell Power
+     *   +5 Spell Power: ⚛Arcane · ❄Frost · ⚡Lightning
+     * </pre>
+     * Property display (Path of Exile): "Spell Power: +5" with the schools in the line below; line display (Vanilla+):
+     * "+5 Spell Power: ⚛Arcane · ❄Frost". Returns false if the core stats are not (only) spell schools.
+     */
+    private boolean foldSchools(List<TooltipLine> main, String display, String align, List<Object> out) {
+        if (main.size() < 2) return false;
+        for (TooltipLine l : main) if (!l.isText() || !(l.payload() instanceof Payload.Stat s) || s.school() == null) return false;
+        // highest value first; equal values keep the order of the schools (HALT 1: Healing Power is not put behind; a pack may
+        // also list the schools in fixed slots)
+        List<TooltipLine> sorted = new ArrayList<>(main);
+        sorted.sort(Comparator.comparingDouble(l -> -shownValue((Payload.Stat) l.payload())));
+        List<List<Payload.Stat>> groups = new ArrayList<>();
+        List<List<TooltipLine>> groupLines = new ArrayList<>();
+        for (TooltipLine l : sorted) {
+            Payload.Stat s = (Payload.Stat) l.payload();
+            // the group of foldable schools with the same shown value, wherever its first member stands
+            int found = -1;
+            for (int i = 0; i < groups.size() && s.group() != null; i++) {
+                Payload.Stat g = groups.get(i).get(0);
+                if (g.group() != null && g.value().getString().equals(s.value().getString())) found = i;
+            }
+            if (found >= 0) {
+                groups.get(found).add(s);
+                groupLines.get(found).add(l);
+            } else {
+                groups.add(new ArrayList<>(List.of(s)));
+                groupLines.add(new ArrayList<>(List.of(l)));
+            }
+        }
+        if (groups.size() == main.size()) {
+            // nothing to fold: the usual display (highest value first)
+            return false;
+        }
+        boolean large = "large".equals(display), property = "property".equals(display);
+        if (large) {
+            List<Payload.Stat> top = groups.get(0);
+            Payload.Stat s = top.get(0);
+            float big = style.layout().snap(style.coreStats().scale(), opt.guiScale());
+            List<Cell> cells = new ArrayList<>();
+            if (top.size() == 1) {
+                if (style.coreStats().icons() && s.icon() >= 0) {
+                    cells.add(text(icon(s.icon()), big));
+                    cells.add(text(Component.literal(" "), big));
+                }
+                cells.add(text(s.value(), big));
+                cells.add(text(Component.literal(" ").append(s.name()), 1F));
+            } else {
+                cells.add(text(s.value(), big));
+                cells.add(text(Component.literal(" ").append(s.group()), 1F));
+            }
+            out.add(row(cells, align, 0, false));
+            if (top.size() > 1) wrapped(List.of(), schoolList(top), List.of(), align, 0, false, small, out);
+            // the others small below: single schools in one line, every folded group in a line of its own
+            MutableComponent singles = Component.empty();
+            boolean any = false;
+            for (int i = 1; i < groups.size(); i++) {
+                List<Payload.Stat> g = groups.get(i);
+                if (g.size() == 1) {
+                    if (any) singles.append(Component.literal(" · ").withStyle(dim()));
+                    any = true;
+                    Payload.Stat x = g.get(0);
+                    if (style.coreStats().icons() && x.icon() >= 0) singles.append(icon(x.icon())).append(" ");
+                    singles.append(x.text());
+                    continue;
+                }
+                if (any) {
+                    wrapped(List.of(), singles, List.of(), align, 0, false, small, out);
+                    singles = Component.empty();
+                    any = false;
+                }
+                wrapped(List.of(), groupLine(g), List.of(), align, 0, false, small, out);
+            }
+            if (any) wrapped(List.of(), singles, List.of(), align, 0, false, small, out);
+            return true;
+        }
+        for (int i = 0; i < groups.size(); i++) {
+            List<Payload.Stat> g = groups.get(i);
+            if (g.size() == 1) {
+                if (property) propertyStat(groupLines.get(i).get(0), align, out);
+                else stat(groupLines.get(i).get(0), null, align, out);
+                continue;
+            }
+            Payload.Stat s = g.get(0);
+            if (property) {
+                MutableComponent c = Component.empty();
+                c.append(Component.literal(s.group().getString() + ": ").withStyle(Style.EMPTY.withColor(style.propertyColors().name())));
+                TextColor vc = style.colors().improved().equals(s.value().getStyle().getColor()) ? style.colors().improved() : style.propertyColors().value();
+                c.append(Component.literal(s.value().getString()).withStyle(Style.EMPTY.withColor(vc)));
+                wrapped(List.of(), c, List.of(), align, 0, false, 1F, out);
+                wrapped(List.of(), schoolList(g), List.of(), align, 0, false, 1F, out);
+            } else {
+                wrapped(List.of(), groupLine(g), List.of(), align, 0, false, 1F, out);
+            }
+        }
+        return true;
+    }
+
+    private static double shownValue(Payload.Stat s) {
+        com.drehverschluss.statscope.core.compare.Numbers.Shown n = com.drehverschluss.statscope.core.compare.Numbers.first(s.value().getString());
+        return n == null ? 0 : n.value();
+    }
+
+    /** "⚛Arcane · 🔥Fire · ❄Frost" (icon glyph and the school's own name). */
+    private MutableComponent schoolList(List<Payload.Stat> g) {
+        MutableComponent c = Component.empty();
+        for (int i = 0; i < g.size(); i++) {
+            Payload.Stat s = g.get(i);
+            if (i > 0) c.append(Component.literal(" · ").withStyle(dim()));
+            if (style.coreStats().icons() && s.icon() >= 0) c.append(icon(s.icon()));
+            c.append(s.school());
+        }
+        return c;
+    }
+
+    /** "+5 Spell Power: ⚛Arcane · ❄Frost". */
+    private MutableComponent groupLine(List<Payload.Stat> g) {
+        Payload.Stat s = g.get(0);
+        MutableComponent c = Component.empty().append(s.value()).append(Component.literal(" ").append(s.group()).append(": ").withStyle(s.text().getStyle()));
+        return c.append(schoolList(g));
     }
 
     /** A core stat as a property: [icon] name: value [★], the value in "improved" if affixes or gems add to it. */
@@ -593,7 +726,9 @@ public final class HybridView {
                 // phase 5 (Path of Exile): "Attack Damage: 5" for the absolute values of a tool; "+3 Armor" stays a mod line
                 propertyStat(l, align, out);
             } else if (p instanceof Payload.Stat) {
-                String bullet = id == SectionId.AFFIXES ? style.bullets().affix() : style.bullets().base();
+                // lines of a gem alone ("◇", 0.1.1) have their own bullet
+                String bullet = id == SectionId.AFFIXES ? ("data:gem_stat".equals(l.ruleId()) ? style.bullets().gem() : style.bullets().affix())
+                    : style.bullets().base();
                 TextColor bc = id == SectionId.AFFIXES ? style.colors().affix() : style.colors().dim();
                 stat(l, bullet.isEmpty() ? null : Component.literal(bullet).withStyle(Style.EMPTY.withColor(bc)), align, out);
             } else if (p instanceof Payload.Paragraph para) {
@@ -620,11 +755,21 @@ public final class HybridView {
      */
     private void sockets(List<TooltipLine> lines, String align, List<Object> out) {
         List<TooltipLine> gems = new ArrayList<>(), rest = new ArrayList<>();
+        // the info line of a gem (0.1.1: its bonus with the effective value) stays with its gem
+        Map<TooltipLine, TooltipLine> infos = new java.util.IdentityHashMap<>();
         int empty = 0;
+        TooltipLine lastGem = null;
         for (TooltipLine l : lines) {
-            if (l.payload() instanceof Payload.Gem && !accent(l)) gems.add(l);
-            else if (l.payload() instanceof Payload.EmptySockets es && !accent(l)) empty += es.count();
-            else rest.add(l);
+            if (l.payload() instanceof Payload.Gem && !accent(l)) {
+                gems.add(l);
+                lastGem = l;
+            } else if (lastGem != null && "data:socket_info".equals(l.ruleId()) && !infos.containsKey(lastGem)) {
+                infos.put(lastGem, l);
+            } else if (l.payload() instanceof Payload.EmptySockets es && !accent(l)) {
+                empty += es.count();
+            } else {
+                rest.add(l);
+            }
         }
         StyleDef.Bullets b = style.bullets();
         MutableComponent label = Component.empty();
@@ -640,7 +785,7 @@ public final class HybridView {
             for (TooltipLine g : gems) {
                 if (any) c.append(Component.literal(" · ").withStyle(dim()));
                 any = true;
-                c.append(Texts.trimStart(((Payload.Gem) g.payload()).bonus()));
+                c.append(Texts.trimStart(((Payload.Gem) g.payload()).name()));
                 // the markers of the gems go to the right edge like on every other line (HALT 1, d)
                 for (Cell mc : right(g)) {
                     if (!marks.isEmpty()) marks.add(text(Component.literal(" "), small));
@@ -652,6 +797,7 @@ public final class HybridView {
                 c.append(Component.translatable("statscope.sockets.empty_count", empty).withStyle(Style.EMPTY.withColor(style.colors().dim())));
             }
             wrapped(List.of(), c, List.of(), align, 0, false, 1F, marks, out);
+            for (TooltipLine g : gems) if (infos.containsKey(g)) plain(infos.get(g), LEFT, out);
         } else {
             MutableComponent sym = label.copy();
             for (TooltipLine g : gems) {
@@ -660,14 +806,16 @@ public final class HybridView {
             for (int i = 0; i < empty; i++) sym.append(Component.literal(b.socketEmpty()).withStyle(Style.EMPTY.withColor(style.colors().dim()))).append(" ");
             if (gems.size() == 1) {
                 Payload.Gem g = (Payload.Gem) gems.get(0).payload();
-                sym.append(" ").append(Texts.trimStart(g.bonus()));
+                sym.append(" ").append(Texts.trimStart(g.name()));
                 wrapped(List.of(), sym, List.of(), align, 0, false, 1F, right(gems.get(0)), out);
+                if (infos.containsKey(gems.get(0))) plain(infos.get(gems.get(0)), LEFT, out);
             } else {
                 out.add(row(List.of(text(sym, 1F)), align, 0, false));
                 for (TooltipLine gl : gems) {
                     Payload.Gem g = (Payload.Gem) gl.payload();
                     Cell dot = text(Component.literal(b.socketFilled() + " ").withStyle(Style.EMPTY.withColor(gemColor(g))), 1F);
-                    wrapped(List.of(dot), Texts.trimStart(g.bonus()), List.of(), align, 0, false, 1F, right(gl), out);
+                    wrapped(List.of(dot), Texts.trimStart(g.name()), List.of(), align, 0, false, 1F, right(gl), out);
+                    if (infos.containsKey(gl)) plain(infos.get(gl), LEFT, out);
                 }
             }
         }
@@ -800,8 +948,9 @@ public final class HybridView {
         boolean accent = accent(l);
         String a = accent ? LEFT : align;
         switch (p.kind()) {
-            case "effect", "resistance" -> {
-                String b = p.kind().equals("resistance") ? style.bullets().resistance() : style.bullets().effect();
+            case "effect", "resistance", "gem_effect" -> {
+                String b = p.kind().equals("resistance") ? style.bullets().resistance()
+                    : p.kind().equals("gem_effect") ? style.bullets().gemEffect() : style.bullets().effect();
                 TextColor color = p.kind().equals("resistance") ? style.hybridColors().resistance() : style.hybridColors().effect();
                 List<Cell> suffix = p.star() ? List.of(text(star(), 1F)) : List.of();
                 List<Cell> prefix = b.isEmpty() ? List.of() : List.of(text(Component.literal(b).withStyle(Style.EMPTY.withColor(color)), 1F));
@@ -834,15 +983,12 @@ public final class HybridView {
         }
     }
 
-    /** Filled socket: [gem picture] [icon column] bonus. */
+    /** Filled socket: [gem picture] gem name in the color of its purity (0.1.1; the values stand in the affix group). */
     private void gemRow(Payload.Gem gem, TooltipLine l, String align, List<Object> out) {
         List<Cell> prefix = new ArrayList<>();
         float s = style.sockets().gemScale();
         prefix.add(new Cell(null, gem.gem(), s, Math.round(16 * s) + 2, 0));
-        Texts.IconSplit sp = Texts.splitIcon(gem.bonus());
-        if (iconCol > 0 && LEFT.equals(align)) prefix.add(iconCell(sp.icon()));
-        else if (sp.icon() >= 0) prefix.add(text(Component.empty().append(icon(sp.icon())).append(" "), 1F));
-        wrapped(prefix, Texts.trimStart(sp.rest()), List.of(), align, 0, false, 1F, right(l), out);
+        wrapped(prefix, Texts.trimStart(gem.name()), List.of(), align, 0, false, 1F, right(l), out);
     }
 
     /**
@@ -992,6 +1138,21 @@ public final class HybridView {
         if (lost == null || lost.isEmpty()) return;
         TextColor col = style.compare().lost();
         String down = style.compare().down();
+        if (id == SectionId.SOCKETS) {
+            // a gem the equipped item has and the hovered one not: "▼ Flawed Gem of the Samurai", like the set swap (0.1.1)
+            List<CompareResult.Lost> rest = new ArrayList<>();
+            for (CompareResult.Lost l : lost) {
+                if (!(l.line().payload() instanceof Payload.Gem g)) {
+                    rest.add(l);
+                    continue;
+                }
+                MutableComponent c = Component.literal(down + (style.compare().glyphGap() ? " " : "")).withStyle(Style.EMPTY.withColor(style.compare().worse()));
+                c.append(Texts.trimStart(g.name()));
+                wrapped(List.of(), c, List.of(), align, 0, false, 1F, out);
+            }
+            if (rest.isEmpty()) return;
+            lost = rest;
+        }
         if (opt.ctrl) {
             out.add(row(List.of(text(Component.literal(down + " ").append(Component.translatable("statscope.compare.lost.title"))
                 .withStyle(Style.EMPTY.withColor(col)), small)), align, 0, false));

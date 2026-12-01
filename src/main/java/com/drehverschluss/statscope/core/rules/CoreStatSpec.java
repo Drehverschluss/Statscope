@@ -16,8 +16,19 @@ import net.minecraft.resources.ResourceLocation;
  * @param pick           FIRST = first candidate the item has, MAX = largest total of all candidates
  * @param firstAttribute jewelry rule: the first attribute of the item definition (fallback: largest percent value,
  *                       then largest flat value)
+ * @param schools        one slot per spell school the item has, highest value first (0.1.1, concept 15.9/15.10:
+ *                       {@code { "schools": true }}); the schools come from Spell Power and the rule files
  */
-public record CoreStatSpec(List<ResourceLocation> attributes, Pick pick, boolean firstAttribute) {
+public record CoreStatSpec(List<ResourceLocation> attributes, Pick pick, boolean firstAttribute, boolean schools) {
+    public CoreStatSpec(List<ResourceLocation> attributes, Pick pick, boolean firstAttribute) {
+        this(attributes, pick, firstAttribute, false);
+    }
+
+    /**
+     * FIRST = the first candidate the item has; MAX = the largest total, compared only among candidates of the same kind
+     * as the first one the item has (spell schools with spell schools, others with others; 0.1.1: max mana is not
+     * compared with spell power).
+     */
     public enum Pick {
         FIRST, MAX;
 
@@ -33,7 +44,8 @@ public record CoreStatSpec(List<ResourceLocation> attributes, Pick pick, boolean
     public static final Codec<CoreStatSpec> CODEC = RecordCodecBuilder.<CoreStatSpec>create(i -> i.group(
         ResourceLocation.CODEC.listOf().optionalFieldOf("attributes", List.of()).forGetter(CoreStatSpec::attributes),
         Pick.CODEC.optionalFieldOf("pick", Pick.FIRST).forGetter(CoreStatSpec::pick),
-        Codec.BOOL.optionalFieldOf("first_attribute", false).forGetter(CoreStatSpec::firstAttribute)
-    ).apply(i, CoreStatSpec::new)).validate(s -> s.attributes.isEmpty() && !s.firstAttribute
-        ? DataResult.error(() -> "Core stat needs \"attributes\" or \"first_attribute\": true") : DataResult.success(s));
+        Codec.BOOL.optionalFieldOf("first_attribute", false).forGetter(CoreStatSpec::firstAttribute),
+        Codec.BOOL.optionalFieldOf("schools", false).forGetter(CoreStatSpec::schools)
+    ).apply(i, CoreStatSpec::new)).validate(s -> s.attributes.isEmpty() && !s.firstAttribute && !s.schools
+        ? DataResult.error(() -> "Core stat needs \"attributes\", \"first_attribute\": true or \"schools\": true") : DataResult.success(s));
 }

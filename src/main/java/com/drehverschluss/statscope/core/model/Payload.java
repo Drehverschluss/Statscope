@@ -45,20 +45,42 @@ public sealed interface Payload {
      * @param name  attribute name without the icon
      * @param text  "value name" without the icon, colored like the line
      * @param star  an affix behind it rolled above its maximum
+     * @param school the school's own name ("Fire") of a spell school core stat, or null (0.1.1)
+     * @param group  the name the schools share ("Spell Power") if this school may be folded together with others of the
+     *               same value, or null (0.1.1, concept 15.10)
      */
-    record Stat(int icon, Component value, Component name, Component text, boolean star) implements Payload {}
+    record Stat(int icon, Component value, Component name, Component text, boolean star, @Nullable Component school,
+                @Nullable Component group) implements Payload {
+        public Stat(int icon, Component value, Component name, Component text, boolean star) {
+            this(icon, value, name, text, star, null, null);
+        }
+
+        public Stat withSchool(@Nullable Component school, @Nullable Component group) {
+            return new Stat(icon, value, name, text, star, school, group);
+        }
+    }
 
     /**
      * A text block of an affix: effect, resistance or legendary power.
      *
-     * @param kind      "effect", "resistance", "legendary_name", "legendary_text"
+     * @param kind      "effect", "resistance", "legendary_name", "legendary_text", "gem_effect" (a gem bonus without an attribute, 0.1.1)
      * @param body      text without bullet
      * @param effectKey translation key of a mob effect inside the text (effect.ns.path), for the explanation; or null
      */
     record Paragraph(String kind, Component body, boolean star, @Nullable String effectKey) implements Payload {}
 
-    /** A filled socket: the gem item and its bonus. */
-    record Gem(ItemStack gem, Component bonus) implements Payload {}
+    /**
+     * A filled socket: the gem item, its bonus and its name.
+     *
+     * @param bonus the gem's bonus as Apotheosis words it (shown with the info key and in the comparison's "lost" lines)
+     * @param name  the gem's name in the color of its purity (0.1.1: the socket line shows the name, the values stand in
+     *              the affix group)
+     */
+    record Gem(ItemStack gem, Component bonus, Component name) implements Payload {
+        public Gem(ItemStack gem, Component bonus) {
+            this(gem, bonus, bonus);
+        }
+    }
 
     /** All empty sockets of the item in one line. */
     record EmptySockets(int count) implements Payload {}

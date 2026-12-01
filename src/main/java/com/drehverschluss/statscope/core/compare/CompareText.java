@@ -43,7 +43,9 @@ public final class CompareText {
             case NEW -> Component.translatable("statscope.compare.new").withStyle(Style.EMPTY.withColor(c.added()));
             case BETTER, WORSE, CHANGED -> {
                 TextColor col = mk.change() == CompareResult.Change.BETTER ? c.better() : mk.change() == CompareResult.Change.WORSE ? c.worse() : c.changed();
-                yield Component.literal((mk.up() ? c.up() : c.down()) + (c.glyphGap() ? " " : "") + mk.amount()).withStyle(Style.EMPTY.withColor(col));
+                // an arrow alone (a new gem, 0.1.1) has an empty amount
+                String amount = mk.amount() == null ? "" : mk.amount();
+                yield Component.literal((mk.up() ? c.up() : c.down()) + (c.glyphGap() && !amount.isEmpty() ? " " : "") + amount).withStyle(Style.EMPTY.withColor(col));
             }
         };
     }

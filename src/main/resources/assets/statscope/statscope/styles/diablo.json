@@ -60,7 +60,9 @@
     "socket_empty": "○",
     "set_active": "◆",
     "set_inactive": "◇",
-    "bonus_active": "◆ "
+    "bonus_active": "◆ ",
+    "gem": "◈ ",
+    "gem_effect": "◈ "
   },
   "legendary": { "display": "line", "name": "ctrl", "bullet": "✦ ", "joiner": ": " },
   "separators": { "between_sections": "line", "between_groups": "line", "glyph": "◆" },

@@ -31,7 +31,8 @@ import org.jetbrains.annotations.Nullable;
  * { "format": 1,
  *   "categories": { "apotheosis": { "apotheosis:melee_weapon": "melee" },
  *                   "tags": [ { "tag": "c:tools/shield", "template": "shield" } ],
- *                   "caster": { "school_attributes": ["spell_power:arcane"], "upgrade": { "melee": "caster_weapon" } } },
+ *                   "caster": { "school_attributes": ["spell_power:arcane"], "exclude_school_attributes": [],
+ *                               "upgrade": { "melee": "caster_weapon" } } },
  *   "core_stats": { "melee": [ { "attributes": ["minecraft:generic.attack_damage"] } ] },
  *   "affix_sections": { "codec_types": { "apotheosis:damage_reduction": "resistances" },
  *                       "affix_types": { "stat": "affixes" } },
@@ -46,6 +47,7 @@ public final class RuleSet {
     private final Map<String, String> apotheosisCategories;
     private final List<TagTemplate> tags;
     private final Set<ResourceLocation> schoolAttributes;
+    private final Set<ResourceLocation> schoolExclude;
     private final Map<String, String> casterUpgrade;
     private final Map<String, List<CoreStatSpec>> coreStats;
     private final Map<String, SectionId> codecSections;
@@ -62,6 +64,7 @@ public final class RuleSet {
         this.apotheosisCategories = Map.copyOf(b.apotheosisCategories);
         this.tags = List.copyOf(b.tags.values());
         this.schoolAttributes = Set.copyOf(b.schoolAttributes);
+        this.schoolExclude = Set.copyOf(b.schoolExclude);
         this.casterUpgrade = Map.copyOf(b.casterUpgrade);
         this.coreStats = Map.copyOf(b.coreStats);
         this.codecSections = Map.copyOf(b.codecSections);
@@ -95,8 +98,17 @@ public final class RuleSet {
         return tags;
     }
 
+    /**
+     * Spell school attributes from the rule files. Since 0.1.1 the schools of Spell Power are found on their own (only
+     * magic schools, not {@code generic}); this list adds schools without Spell Power.
+     */
     public Set<ResourceLocation> schoolAttributes() {
         return schoolAttributes;
+    }
+
+    /** School attributes that do not count as a spell school even if Spell Power registers them (0.1.1). */
+    public Set<ResourceLocation> schoolExclude() {
+        return schoolExclude;
     }
 
     /** Template used when the item gives a spell school (e.g. melee → caster_weapon), or the template itself. */
@@ -146,7 +158,8 @@ public final class RuleSet {
     public static final class Builder {
         private final Map<String, String> apotheosisCategories = new LinkedHashMap<>();
         private final Map<ResourceLocation, TagTemplate> tags = new LinkedHashMap<>();
-        private final Set<ResourceLocation> schoolAttributes = new HashSet<>();
+        private final Set<ResourceLocation> schoolAttributes = new java.util.LinkedHashSet<>();
+        private final Set<ResourceLocation> schoolExclude = new java.util.LinkedHashSet<>();
         private final Map<String, String> casterUpgrade = new LinkedHashMap<>();
         private final Map<String, List<CoreStatSpec>> coreStats = new LinkedHashMap<>();
         private final Map<String, SectionId> codecSections = new LinkedHashMap<>();
@@ -249,6 +262,11 @@ public final class RuleSet {
                         schoolAttributes.clear();
                         forEach(name, "categories.caster.school_attributes", co.get("school_attributes"), log,
                             (path, el) -> decode(name, path, ResourceLocation.CODEC, el, log).ifPresent(schoolAttributes::add));
+                    }
+                    if (co.has("exclude_school_attributes")) {
+                        schoolExclude.clear();
+                        forEach(name, "categories.caster.exclude_school_attributes", co.get("exclude_school_attributes"), log,
+                            (path, el) -> decode(name, path, ResourceLocation.CODEC, el, log).ifPresent(schoolExclude::add));
                     }
                     if (co.has("upgrade")) stringMap(name, "categories.caster.upgrade", co.get("upgrade"), log, casterUpgrade::put);
                 }

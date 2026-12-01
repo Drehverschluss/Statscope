@@ -81,7 +81,7 @@ public final class TooltipBuilder {
         }
 
         List<TooltipLine> lines = new ArrayList<>();
-        TooltipLine type = typeLine(stack, eq, out, usedRules, slotName, providers, style);
+        TooltipLine type = typeLine(stack, eq, out, usedRules, slotName, providers, style, ctrl);
         if (type != null) lines.add(type);
         lines.addAll(out.lines());
         lines.addAll(original);
@@ -100,7 +100,7 @@ public final class TooltipBuilder {
      */
     @Nullable
     private static TooltipLine typeLine(ItemStack stack, EquipmentDetector.Equipment eq, DataOutput out, Set<String> usedRules,
-                                        @Nullable Component slotName, List<CompatProvider> providers, StyleDef style) {
+                                        @Nullable Component slotName, List<CompatProvider> providers, StyleDef style, boolean ctrl) {
         DataOutput.Rarity rarity = out.rarity();
         if (rarity != null && rarity.requiresRule() != null && !usedRules.contains(rarity.requiresRule())) rarity = null;
         Component kind = style.rarity().itemKind() ? itemKind(stack, eq, providers, slotName) : null;
@@ -134,13 +134,20 @@ public final class TooltipBuilder {
             rest.append(p.part());
             anyRest = true;
         }
-        if (!anyTier && !anyRest) return null;
+        // the roll rarity as a word behind the tier (style apotheosis_rarity_word, 0.1.1): "Legendary ★★★★★ · Mythic"
+        Component word = rarityWord(stack, providers, style, ctrl);
+        if (!anyTier && !anyRest && word == null) return null;
         TextColor color = rarity != null ? TextColor.fromRgb(rarity.color()) : style.hybridColors().type();
         Component stars = rarity != null ? rarity.stars() : null;
         MutableComponent tierPart = null;
+        boolean tierOnlyWord = !anyTier && word != null;
         if (anyTier) {
             tierPart = Component.empty().append(Component.empty().append(tier).withStyle(Style.EMPTY.withColor(color)));
             if (stars != null) tierPart.append(" ").append(stars);
+            if (word != null) tierPart.append(Component.literal(" · ").withStyle(Style.EMPTY.withColor(style.hybridColors().status()))).append(word);
+        } else if (word != null) {
+            tierPart = Component.empty().append(word);
+            anyTier = true;
         }
         MutableComponent restPart = anyRest ? Component.empty().append(rest).withStyle(Style.EMPTY.withColor(color)) : null;
         MutableComponent restStatus = anyRest ? Component.empty().append(rest).withStyle(Style.EMPTY.withColor(style.hybridColors().status())) : null;
@@ -151,9 +158,25 @@ public final class TooltipBuilder {
             if (tierPart != null) text.append(Component.literal(" · ").withStyle(Style.EMPTY.withColor(color)));
             text.append(restPart);
         }
-        MutableComponent colored = anyTier ? Component.empty().append(tier).withStyle(Style.EMPTY.withColor(color)) : restPart;
+        MutableComponent colored = tierOnlyWord ? Component.empty().append(word)
+            : anyTier ? Component.empty().append(tier).withStyle(Style.EMPTY.withColor(color)) : restPart;
         return TooltipLine.data(text, SectionId.TYPE, "statscope", "data:type", Visibility.ALWAYS)
             .withPayload(new Payload.Type(colored, stars, rarity != null ? color : null, tierPart, restPart, restStatus, slotName != null));
+    }
+
+    /**
+     * The roll rarity as a word (concept 3.2, 0.1.1): style field {@code apotheosis_rarity_word} "never" (default), "ctrl"
+     * (only with the info key) or "always"; the first integration that knows one answers (Apotheosis).
+     */
+    @Nullable
+    static Component rarityWord(ItemStack stack, List<CompatProvider> providers, StyleDef style, boolean ctrl) {
+        String mode = style.apotheosisRarityWord();
+        if (!("always".equals(mode) || "ctrl".equals(mode) && ctrl)) return null;
+        for (CompatProvider p : providers) {
+            Component w = p.rarityWord(stack);
+            if (w != null) return w;
+        }
+        return null;
     }
 
     /**

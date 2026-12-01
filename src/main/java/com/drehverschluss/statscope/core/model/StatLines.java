@@ -27,6 +27,47 @@ public final class StatLines {
      */
     public record AffixGroup(String attribute, int operation, String affix, String nameKey, List<TooltipLine> lines) {}
 
+    /**
+     * One line of the affix group (0.1.1, concept 15.2).
+     *
+     * @param lead    the modifier that names the line (the affix, or the first gem of a gem line)
+     * @param parts   the modifiers whose sum the line shows
+     * @param gemOnly a line of gems alone ("◇")
+     */
+    public record GroupLine(AttributePart lead, List<AttributePart> parts, boolean gemOnly) {
+        public double amount() {
+            double s = 0;
+            for (AttributePart p : parts) s += p.amount();
+            return s;
+        }
+    }
+
+    /**
+     * The affix group lines of one attribute line (all parts share attribute, slot group and, outside base attributes,
+     * the operation). One line per affix modifier ("◆ +9.5 Attack Damage"). With {@code withGems} (the attribute has no base
+     * line, concept 15.2) the gems join the first affix line ("◆ +55.75% Crit Chance" = affix + gem), or, without an affix,
+     * get one line of their own ("◇ +0.98% Spell Vampire"). Base, power level and enchantment parts never show here.
+     */
+    public static List<GroupLine> affixGroup(List<AttributePart> parts, boolean withGems) {
+        List<AttributePart> affixes = new ArrayList<>(), gems = new ArrayList<>();
+        for (AttributePart p : parts) {
+            if (p.kind() == AttributePart.Kind.AFFIX) affixes.add(p);
+            else if (withGems && p.kind() == AttributePart.Kind.GEM) gems.add(p);
+        }
+        List<GroupLine> out = new ArrayList<>();
+        if (affixes.isEmpty()) {
+            if (!gems.isEmpty()) out.add(new GroupLine(gems.get(0), List.copyOf(gems), true));
+            return out;
+        }
+        for (int i = 0; i < affixes.size(); i++) {
+            List<AttributePart> in = new ArrayList<>();
+            in.add(affixes.get(i));
+            if (i == 0) in.addAll(gems);
+            out.add(new GroupLine(affixes.get(i), List.copyOf(in), false));
+        }
+        return out;
+    }
+
     /** The groups in the fixed order; {@code coreOrder} = attribute ids of the shown core stats. */
     public static List<AffixGroup> sortAffixes(List<AffixGroup> groups, List<String> coreOrder) {
         List<AffixGroup> sorted = new ArrayList<>(groups);

@@ -111,7 +111,7 @@ public final class EquipmentDetector {
             via = "tag #" + INCLUDE.location();
         }
         if (template == null) return NONE;
-        if (!rules.schoolAttributes().isEmpty() && givesSchool(stack, rules)) {
+        if (!Schools.of(rules).isEmpty() && givesSchool(stack, rules)) {
             String caster = rules.casterTemplate(template);
             if (!caster.equals(template)) {
                 via = via + ", spell school → " + caster;
@@ -148,7 +148,7 @@ public final class EquipmentDetector {
             stack.forEachModifier(g, (Holder<Attribute> attr, net.minecraft.world.entity.ai.attributes.AttributeModifier mod) -> {
                 String id = mod.id().toString();
                 for (String pre : extra) if (id.startsWith(pre)) return;
-                if (!found[0] && mod.amount() > 0 && attr.unwrapKey().map(key -> rules.schoolAttributes().contains(key.location())).orElse(false)) {
+                if (!found[0] && mod.amount() > 0 && attr.unwrapKey().map(key -> Schools.of(rules).contains(key.location())).orElse(false)) {
                     found[0] = true;
                 }
             });

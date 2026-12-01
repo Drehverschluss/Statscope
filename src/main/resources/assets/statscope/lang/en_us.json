@@ -55,6 +55,7 @@
   "statscope.part.affix": "affix",
   "statscope.part.gem": "%s",
   "statscope.breakdown": "%1$s %2$s",
+  "statscope.wear": "nominal %1$s · wear ×%2$s",
   "statscope.affix.info": "%1$s · Roll %2$s%%",
   "statscope.power.level": "Power Level %s",
   "statscope.power.factor": "Power Level %1$s · ×%2$s",

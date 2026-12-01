@@ -12,6 +12,7 @@ import com.drehverschluss.statscope.core.model.SectionId;
 import com.drehverschluss.statscope.core.model.StatLines;
 import com.drehverschluss.statscope.core.model.TooltipLine;
 import com.drehverschluss.statscope.core.model.Visibility;
+import com.drehverschluss.statscope.core.rules.CorePick;
 import com.drehverschluss.statscope.core.rules.CoreStatSpec;
 import com.drehverschluss.statscope.core.style.StyleDef;
 import com.drehverschluss.statscope.core.text.Glyphs;
@@ -156,9 +157,14 @@ public final class AttributeReader {
             out.activate(RANGE_SOURCE);
         }
         // core stats of the template, then everything else as base stats
+        Set<ResourceLocation> schools = Schools.of(ctx.rules());
         Set<Built> core = new LinkedHashSet<>();
         for (CoreStatSpec spec : ctx.rules().coreStats(ctx.template())) {
-            Built b = pickCore(stack, spec, totals, core);
+            if (spec.schools()) {
+                core.addAll(schoolsCore(totals, core, schools));
+                continue;
+            }
+            Built b = pickCore(stack, spec, totals, core, schools);
             if (b != null) core.add(b);
         }
         boolean rangeInCore = rangeLine != null && "melee".equals(ctx.template());
@@ -167,12 +173,12 @@ public final class AttributeReader {
         StatLines.Descriptions desc = new StatLines.Descriptions(style.attributeDescriptions(), Language.getInstance()::has);
         boolean firstCore = true;
         for (Built b : core) {
-            addTotal(b, SectionId.CORE, !firstCore, style, ctx, out, desc);
+            addTotal(b, SectionId.CORE, !firstCore, style, ctx, out, desc, schools);
             firstCore = false;
         }
-        if (rangeLine != null && !rangeInCore) addTotal(rangeLine, SectionId.BASE, false, style, ctx, out, desc);
+        if (rangeLine != null && !rangeInCore) addTotal(rangeLine, SectionId.BASE, false, style, ctx, out, desc, Set.of());
         for (Built b : totals) {
-            if (!core.contains(b)) addTotal(b, SectionId.BASE, false, style, ctx, out, desc);
+            if (!core.contains(b)) addTotal(b, SectionId.BASE, false, style, ctx, out, desc, Set.of());
         }
         // stat affixes in a fixed order (phase 6): those on core stat attributes first, then by attribute id
         List<String> coreOrder = new ArrayList<>();
@@ -215,7 +221,7 @@ public final class AttributeReader {
             MutableComponent text = a.toBaseComponent(amt, entityBase, merged, ctx.flag()).withStyle(merged ? ChatFormatting.GOLD : ChatFormatting.DARK_GREEN);
             AttributeEntry entry = entry(attrId, group, null, amt, parts);
             totals.add(new Built(attr, entry, text, a.toValueComponent(null, amt, ctx.flag()), b, entityBase, true));
-            affixLinesFor(attr, group, parts, descs, ctx, affixLines, range);
+            affixLinesFor(attr, group, parts, descs, ctx, affixLines, range, false);
             return;
         }
         Map<Operation, List<AttributeModifier>> byOp = new EnumMap<>(Operation.class);
@@ -231,8 +237,10 @@ public final class AttributeReader {
             if (en.getKey() == Operation.ADD_VALUE) sum += takeShares(attrId, group, shares, parts);
             if (sum == 0) continue;
             AttributeEntry entry = entry(attrId, group, en.getKey(), sum, parts);
-            if (entry.affixOnly()) {
-                affixLinesFor(attr, group, parts, descs, ctx, affixLines, range);
+            if (!entry.enchantOnly() && !entry.hasBase()) {
+                // only affixes and gems (0.1.1, concept 15.1/15.2): no base line and no core stat slot, the affix group
+                // shows it ("◆" with the sum of affix and gem, "◇" for a gem alone)
+                affixLinesFor(attr, group, parts, descs, ctx, affixLines, range, true);
                 continue;
             }
             MutableComponent text;
@@ -243,7 +251,7 @@ public final class AttributeReader {
                 text = text.withStyle(text.getStyle().withColor(a.getMergedStyle(sum > 0)));
             }
             totals.add(new Built(attr, entry, text, signedValue(a, en.getKey(), sum, ctx), en.getKey() == Operation.ADD_VALUE ? sum : 0, 0, false));
-            affixLinesFor(attr, group, parts, descs, ctx, affixLines, range);
+            affixLinesFor(attr, group, parts, descs, ctx, affixLines, range, false);
         }
     }
 
@@ -263,14 +271,14 @@ public final class AttributeReader {
     }
 
     /**
-     * An attribute that only enchantments give stands only at the enchantment (decision at HALT 1 of phase 3.5). If the
+     * An attribute that only enchantments give is a base value of its own (0.1.1; until 0.1.0 it stood only at the
+     * enchantment, whose line now shows its number only with the info key). If the
      * item has the attribute anyway (Power: "+40% Ranged Damage" on the bow's "8 Ranged Damage"), the enchantment share
      * goes into that total: 8 × 1.4 = 11.2, like the game's value.
      */
     private static void foldEnchantments(List<Built> totals, DataContext ctx) {
         for (Built e : List.copyOf(totals)) {
             if (!e.entry.enchantOnly()) continue;
-            totals.remove(e);
             Built target = null;
             for (Built t : totals) {
                 if (t.attr.equals(e.attr) && !t.entry.enchantOnly() && covers(t.entry.slotGroup(), e.entry.slotGroup())
@@ -279,7 +287,10 @@ public final class AttributeReader {
                     break;
                 }
             }
+            // 0.1.1: the enchantment line has no number without the info key any more, so an attribute only enchantments give
+            // stays a base value ("+17 Mining Efficiency", Ctrl: "+17 Efficiency III") instead of standing only at the enchantment
             if (target == null) continue;
+            totals.remove(e);
             double total = target.entry.total();
             for (AttributePart p : e.entry.parts()) {
                 total = Totals.fold(total, target.addBase, p.operation(), p.amount());
@@ -408,17 +419,26 @@ public final class AttributeReader {
         return new AttributePart(best.kind, m.id(), m.operation(), m.amount(), best.label, best.star);
     }
 
-    /** "◆ +9.5 Attack Damage" in the affix section, one line per affix modifier (concept 3.3). */
+    /**
+     * "◆ +9.5 Attack Damage" in the affix section, one line per affix modifier (concept 3.3).
+     * <p>
+     * {@code withGems} (0.1.1, concept 15.2): the attribute has no base line, so its gem modifiers show here too: the first
+     * affix line carries the sum of affix and gems ("◆ +55.75% Crit Chance", with the info key "+31.3% Intricate · +24.45%
+     * Flawed Gem of the Samurai"); without an affix the gems get a line of their own ("◇ +0.98% Spell Vampire").
+     */
     private static void affixLinesFor(Holder<Attribute> attr, String group, List<AttributePart> parts, List<PartDesc> descs, DataContext ctx,
-                                      List<StatLines.AffixGroup> out, @Nullable Range range) {
+                                      List<StatLines.AffixGroup> out, @Nullable Range range, boolean withGems) {
         StyleDef.Bullets bullets = ctx.style().bullets();
         // with Better Combat data the entity interaction range of the held weapon is its attack range (HALT 1, phase 3.5)
         boolean asRange = range != null && attr.is(Attributes.ENTITY_INTERACTION_RANGE) && range.groups.contains(group);
         boolean noEffect = asRange && !range.result.modifiersWork();
-        for (AttributePart p : parts) {
-            if (p.kind() != AttributePart.Kind.AFFIX) continue;
-            Attribute a = attr.value();
-            MutableComponent text = a.toComponent(new AttributeModifier(p.modifierId(), p.amount(), p.operation()), ctx.flag());
+        Attribute a = attr.value();
+        for (StatLines.GroupLine gl : StatLines.affixGroup(parts, withGems)) {
+            AttributePart p = gl.lead();
+            boolean gemOnly = gl.gemOnly();
+            List<AttributePart> inLine = gl.parts();
+            double amount = gl.amount();
+            MutableComponent text = a.toComponent(new AttributeModifier(p.modifierId(), amount, p.operation()), ctx.flag());
             String nameKey = null;
             if (asRange) {
                 nameKey = ATTACK_RANGE_KEY;
@@ -427,28 +447,54 @@ public final class AttributeReader {
                 String rangeName = Component.translatable(ATTACK_RANGE_KEY).getString();
                 text = Component.literal(text.getString().replace(eirName, rangeName)).withStyle(text.getStyle());
             }
-            String bullet = p.star() ? bullets.affixStar() : bullets.affix();
+            String bullet = gemOnly ? bullets.gem() : p.star() ? bullets.affixStar() : bullets.affix();
             TextColor color0 = noEffect ? ctx.style().colors().dim() : ctx.style().colors().affix();
             Style color = Style.EMPTY.withColor(color0);
-            Stat stat = stat(attr, nameKey, text, color0, signedValue(a, p.operation(), p.amount(), ctx), p.star());
+            Stat stat = stat(attr, nameKey, text, color0, signedValue(a, p.operation(), amount, ctx), p.star());
             String attrKey = attrKey(attr, p.operation(), nameKey);
             List<TooltipLine> lines = new ArrayList<>();
-            lines.add(TooltipLine.data(iconLine(bullet, color, stat), SectionId.AFFIXES, "statscope", "data:affix_stat", Visibility.ALWAYS)
+            String key = gemOnly ? "gem_stat:" + attrKey : "affix_stat:" + affixId(p.modifierId()) + "|" + attrKey;
+            lines.add(TooltipLine.data(iconLine(bullet, color, stat), SectionId.AFFIXES, "statscope", gemOnly ? "data:gem_stat" : "data:affix_stat", Visibility.ALWAYS)
                 .withPayload(stat.payload)
-                .withIdent(new TooltipLine.Ident("affix_stat:" + affixId(p.modifierId()) + "|" + attrKey, "stat:" + attrKey, stat.payload.text())));
+                .withIdent(new TooltipLine.Ident(key, "stat:" + attrKey, stat.payload.text())));
             if (noEffect) {
                 lines.add(TooltipLine.data(Component.literal("   ").append(Component.translatable("statscope.range.no_effect")).withStyle(color),
                     SectionId.AFFIXES, "statscope", "data:affix_stat_no_effect", Visibility.ALWAYS)
                     .withPayload(new Payload.Paragraph("note", Component.translatable("statscope.range.no_effect").withStyle(color), false, null)));
             }
-            PartDesc d = descOf(p, descs);
+            if (inLine.size() > 1 || gemOnly) lines.add(partsLine(a, inLine, ctx));
+            PartDesc d = gemOnly ? null : descOf(p, descs);
             if (d != null && d.info != null) {
                 lines.add(TooltipLine.data(Component.literal("   ").append(d.info), SectionId.AFFIXES, "statscope", "data:affix_stat_info", Visibility.CTRL));
             }
             String sortAttr = asRange ? "statscope:attack_range" : attr.unwrapKey().map(k -> k.location().toString()).orElse("?");
-            out.add(new StatLines.AffixGroup(sortAttr, p.operation().ordinal(), affixId(p.modifierId()),
+            // gem lines sort like affix lines (by attribute), after the affixes of the same attribute
+            out.add(new StatLines.AffixGroup(sortAttr, p.operation().ordinal(), gemOnly ? "~gem" : affixId(p.modifierId()),
                 nameKey != null ? nameKey : a.getDescriptionId(), List.copyOf(lines)));
         }
+    }
+
+    /**
+     * Info key under an affix group line made of several modifiers: "+31.3% Intricate · +24.45% Flawed Gem of the
+     * Samurai" (gem names in the breakdown color).
+     */
+    private static TooltipLine partsLine(Attribute a, List<AttributePart> parts, DataContext ctx) {
+        StyleDef style = ctx.style();
+        Style dim = Style.EMPTY.withColor(style.hybridColors().status());
+        MutableComponent l = Component.empty();
+        boolean first = true;
+        for (AttributePart p : parts) {
+            MutableComponent v = a.toValueComponent(p.operation(), Math.abs(p.amount()), ctx.flag());
+            Component value = Component.literal((p.amount() < 0 ? "-" : "+") + v.getString()).withStyle(dim);
+            Component label = p.kind() == AttributePart.Kind.GEM
+                ? Component.literal(p.label() != null ? p.label().getString() : "?").withStyle(Style.EMPTY.withColor(style.hybridColors().breakdownGem()))
+                : (p.label() != null ? Component.literal(p.label().getString()) : Component.translatable("statscope.part.affix")).withStyle(dim);
+            if (!first) l.append(Component.literal(" · ").withStyle(dim));
+            first = false;
+            l.append(Component.translatable("statscope.breakdown", value, label));
+        }
+        return TooltipLine.data(Component.literal("   " + style.bullets().breakdown()).withStyle(dim).append(l), SectionId.AFFIXES, "statscope",
+            "data:affix_stat_breakdown", Visibility.CTRL).withPayload(new Payload.Paragraph("breakdown", l, false, null));
     }
 
     /** "minecraft:generic.attack_damage|add_value" (the attack range under its own key). */
@@ -478,10 +524,21 @@ public final class AttributeReader {
      * @param named the breakdown names its attribute ("Attack Speed: 1 base · +78% Graceful"); used for the core stats
      *              after the first, which share one small line in the hybrid view
      */
-    private static void addTotal(Built b, SectionId section, boolean named, StyleDef style, DataContext ctx, DataOutput out, StatLines.Descriptions desc) {
+    private static void addTotal(Built b, SectionId section, boolean named, StyleDef style, DataContext ctx, DataOutput out, StatLines.Descriptions desc,
+                                 Set<ResourceLocation> schools) {
         AttributeEntry e = b.entry;
         TextColor improved = e.improved() ? style.colors().improved() : null;
         Stat stat = stat(b.attr, b.nameKey, b.text, improved, b.value, e.star());
+        if (section == SectionId.CORE && schools.contains(e.attribute())) {
+            // a spell school (0.1.1): its own name and the shared one, so a view can fold schools of the same value together
+            String full = Component.translatable(b.attr.value().getDescriptionId()).getString();
+            String own = Schools.shortName(full);
+            String generic = Schools.genericName();
+            Style st = stat.payload.text().getStyle();
+            Component school = Component.literal(own != null ? own : Texts.stripIcon(full).strip()).withStyle(st);
+            Component group = own != null && generic != null ? Component.literal(generic).withStyle(st) : null;
+            stat = new Stat(stat.icon, stat.body, stat.payload.withSchool(school, group));
+        }
         MutableComponent line = iconLine(style.bullets().base(), Style.EMPTY, stat);
         if (e.star()) line.append(Component.literal(" " + style.bullets().star()).withStyle(Style.EMPTY.withColor(style.hybridColors().star())));
         String key = "total:" + e.attribute() + "|" + (e.operation() == null ? "merged" : e.operation().getSerializedName());
@@ -592,8 +649,36 @@ public final class AttributeReader {
         return c;
     }
 
+    /**
+     * Every spell school the item has, highest total first (0.1.1, concept 15.10); equal totals keep the order of the
+     * schools, with the schools that can be folded together ("… Spell Power") before the others (Healing Power).
+     */
+    private static List<Built> schoolsCore(List<Built> totals, Set<Built> taken, Set<ResourceLocation> schools) {
+        List<CorePick.Candidate> cands = candidates(totals);
+        List<Built> out = new ArrayList<>();
+        for (CorePick.Candidate c : CorePick.schools(cands, takenOf(cands, totals, taken), schools)) out.add(totals.get(c.index()));
+        return out;
+    }
+
+    /** The base lines as plain data for {@link CorePick}. */
+    private static List<CorePick.Candidate> candidates(List<Built> totals) {
+        List<CorePick.Candidate> out = new ArrayList<>(totals.size());
+        for (int i = 0; i < totals.size(); i++) {
+            Built b = totals.get(i);
+            boolean foldable = Schools.shortName(Component.translatable(b.attr.value().getDescriptionId()).getString()) != null;
+            out.add(new CorePick.Candidate(b.entry.attribute(), b.entry.total(), foldable, i));
+        }
+        return out;
+    }
+
+    private static Set<CorePick.Candidate> takenOf(List<CorePick.Candidate> cands, List<Built> totals, Set<Built> taken) {
+        Set<CorePick.Candidate> out = new java.util.HashSet<>();
+        for (CorePick.Candidate c : cands) if (taken.contains(totals.get(c.index()))) out.add(c);
+        return out;
+    }
+
     @Nullable
-    private static Built pickCore(ItemStack stack, CoreStatSpec spec, List<Built> totals, Set<Built> taken) {
+    private static Built pickCore(ItemStack stack, CoreStatSpec spec, List<Built> totals, Set<Built> taken, Set<ResourceLocation> schools) {
         if (spec.firstAttribute()) {
             ItemAttributeModifiers comp = stack.getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY);
             for (ItemAttributeModifiers.Entry en : comp.modifiers()) {
@@ -610,15 +695,10 @@ public final class AttributeReader {
             }
             return best;
         }
-        Built best = null;
-        for (ResourceLocation id : spec.attributes()) {
-            for (Built b : totals) {
-                if (taken.contains(b) || !b.entry.attribute().equals(id)) continue;
-                if (spec.pick() == CoreStatSpec.Pick.FIRST) return b;
-                if (best == null || b.entry.total() > best.entry.total()) best = b;
-            }
-        }
-        return best;
+        // MAX compares only candidates of one kind: spell schools, or the others (0.1.1)
+        List<CorePick.Candidate> cands = candidates(totals);
+        CorePick.Candidate c = CorePick.pick(spec, cands, takenOf(cands, totals, taken), schools);
+        return c == null ? null : totals.get(c.index());
     }
 
     private static boolean isPercent(@Nullable Operation op) {

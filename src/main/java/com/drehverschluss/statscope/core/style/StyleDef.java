@@ -106,11 +106,14 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
         ).apply(i, CoreStats::new));
     }
 
-    /** Bullet characters (including their trailing space). */
+    /**
+     * Bullet characters (including their trailing space). {@code gem} / {@code gem_effect} (0.1.1): lines of the affix group
+     * that come from socketed gems alone (an attribute only a gem gives, a gem bonus without an attribute).
+     */
     public record Bullets(String affix, String affixStar, String effect, String effectStar, String base, String breakdown,
                           String socketFilled, String socketEmpty, String setActive, String setInactive, String resistance,
-                          String star, String bonusActive) {
-        public static final Bullets DEFAULT = new Bullets("◆ ", "★ ", "• ", "★ ", "", "┇ ", "●", "◇", "◆", "◇", "⛨ ", "★", "▲ ");
+                          String star, String bonusActive, String gem, String gemEffect) {
+        public static final Bullets DEFAULT = new Bullets("◆ ", "★ ", "• ", "★ ", "", "┇ ", "●", "◇", "◆", "◇", "⛨ ", "★", "▲ ", "◇ ", "◇ ");
         public static final Codec<Bullets> CODEC = RecordCodecBuilder.create(i -> i.group(
             Codec.STRING.optionalFieldOf("affix", DEFAULT.affix).forGetter(Bullets::affix),
             Codec.STRING.optionalFieldOf("affix_star", DEFAULT.affixStar).forGetter(Bullets::affixStar),
@@ -124,7 +127,9 @@ public record StyleDef(int format, String name, List<SectionStyle> sections, Cor
             Codec.STRING.optionalFieldOf("set_inactive", DEFAULT.setInactive).forGetter(Bullets::setInactive),
             Codec.STRING.optionalFieldOf("resistance", DEFAULT.resistance).forGetter(Bullets::resistance),
             Codec.STRING.optionalFieldOf("star", DEFAULT.star).forGetter(Bullets::star),
-            Codec.STRING.optionalFieldOf("bonus_active", DEFAULT.bonusActive).forGetter(Bullets::bonusActive)
+            Codec.STRING.optionalFieldOf("bonus_active", DEFAULT.bonusActive).forGetter(Bullets::bonusActive),
+            Codec.STRING.optionalFieldOf("gem", DEFAULT.gem).forGetter(Bullets::gem),
+            Codec.STRING.optionalFieldOf("gem_effect", DEFAULT.gemEffect).forGetter(Bullets::gemEffect)
         ).apply(i, Bullets::new));
     }
 

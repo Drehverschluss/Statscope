@@ -24,6 +24,7 @@ public final class CompatManager {
         {"bettercombat", "com.drehverschluss.statscope.compat.bettercombat.BetterCombatCompat"},
         {"apotheosis", "com.drehverschluss.statscope.compat.apotheosis.ApotheosisCompat"},
         {"spell_engine", "com.drehverschluss.statscope.compat.spellengine.SpellEngineCompat"},
+        {"spell_power", "com.drehverschluss.statscope.compat.spellpower.SpellPowerCompat"},
         {"raritycore", "com.drehverschluss.statscope.compat.raritycore.RarityCoreCompat"},
         {"dungeon_difficulty", "com.drehverschluss.statscope.compat.dungeondifficulty.DungeonDifficultyCompat"},
         {"afterwear", "com.drehverschluss.statscope.compat.afterwear.AfterwearCompat"},
@@ -131,6 +132,19 @@ public final class CompatManager {
         }
 
         @Override
+        public void spellSchools(SchoolSink sink) {
+            if (failed) return;
+            List<Runnable> scratch = new ArrayList<>();
+            try {
+                inner.spellSchools((attr, key) -> scratch.add(() -> sink.school(attr, key)));
+            } catch (Throwable t) {
+                fail(t);
+                return;
+            }
+            scratch.forEach(Runnable::run);
+        }
+
+        @Override
         public void attributeGroups(ItemStack stack, Player player, GroupSink sink) {
             if (failed) return;
             List<Runnable> scratch = new ArrayList<>();
@@ -223,6 +237,18 @@ public final class CompatManager {
             } catch (Throwable t) {
                 fail(t);
                 return -1;
+            }
+        }
+
+        @Nullable
+        @Override
+        public Component rarityWord(ItemStack stack) {
+            if (failed) return null;
+            try {
+                return inner.rarityWord(stack);
+            } catch (Throwable t) {
+                fail(t);
+                return null;
             }
         }
 

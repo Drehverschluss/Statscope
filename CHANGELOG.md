@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.1
+
+- Base values and core stats only show attributes from the item itself and from the power level. Values that only affixes or gems give now stand in the affix group: the affix line shows the sum of affix and gem (Ctrl shows both parts), and a value that only a gem gives gets its own ◇ line. A crit affix with a crit gem no longer adds a crit chance to the core stats.
+- Sockets show the gem's name in the color of its purity instead of its values; Ctrl shows the bonus with its effective value. Gem bonuses without an attribute (effects, durability, enchantment levels) stand as ◇ lines with the effects.
+- Comparison: a new gem gets ▲, a missing gem ▼ with its name, the same gem no marker; the values compare in the affix group.
+- Armor and caster armor share their core stats: armor in large print, below it toughness, max health and max mana, each only if the item has it. Max mana from RunelessRPG, Iron's Spells 'n Spellbooks and Ars Nouveau.
+- Spell schools come from Spell Power's registry instead of a fixed list, so the schools of add-ons such as More RPG Library count too (their ranged and melee schools do not). Caster weapons show every school they have: equal values are folded into one line ("+5 Spell Power" with the schools below), the highest value in large print. Ctrl and the comparison show every school on its own.
+- Enchantments show name and level as in the game ("Sharpness V"). The numbers are on Ctrl, now with the effective value of worn items. The comparison marks the level, with Ctrl the number. A value only an enchantment gives (Efficiency: Mining Efficiency) stands with the base values.
+- Worn items (Afterwear): Ctrl shows the nominal value and the wear factor of gems and enchantments.
+- New style field values: `apotheosis_rarity_word` works now (never, ctrl, always; the built-in styles keep never), `bullets.gem` and `bullets.gem_effect` for the ◇ lines. Rule files: `"schools": true` as a core stat, `exclude_school_attributes`, and `pick: max` only compares attributes of the same kind.
+- The small line under the large core stat wraps at its separators.
+
 ## 0.1.0 – First release
 
 - Equipment tooltips rebuilt into fixed sections: type line, core stats, base values, affixes, resistances, effects, legendary power, sockets, enchantments, set bonus, spells, other lines and a footer. Weapons, armor, shields, jewelry and tools only; every other item keeps its tooltip.

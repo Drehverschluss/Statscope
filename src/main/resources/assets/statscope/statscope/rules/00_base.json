@@ -43,10 +43,8 @@
       { "tag": "c:tools", "template": "tool" }
     ],
     "caster": {
-      "school_attributes": [
-        "spell_power:arcane", "spell_power:fire", "spell_power:frost", "spell_power:healing",
-        "spell_power:lightning", "spell_power:soul"
-      ],
+      "school_attributes": [],
+      "exclude_school_attributes": [],
       "upgrade": { "melee": "caster_weapon", "ranged": "caster_weapon", "armor": "caster_armor" }
     }
   },
@@ -61,17 +59,19 @@
       { "attributes": ["ranged_weapon:pull_time", "apothic_attributes:draw_speed"] }
     ],
     "caster_weapon": [
-      { "attributes": ["spell_power:arcane", "spell_power:fire", "spell_power:frost", "spell_power:healing",
-        "spell_power:lightning", "spell_power:soul"], "pick": "max" }
+      { "schools": true }
     ],
     "armor": [
       { "attributes": ["minecraft:generic.armor"] },
-      { "attributes": ["minecraft:generic.armor_toughness"] }
+      { "attributes": ["minecraft:generic.armor_toughness"] },
+      { "attributes": ["minecraft:generic.max_health"] },
+      { "attributes": ["runelessrpg:max_mana", "irons_spellbooks:max_mana", "ars_nouveau:ars_nouveau.perk.max_mana"] }
     ],
     "caster_armor": [
-      { "attributes": ["spell_power:arcane", "spell_power:fire", "spell_power:frost", "spell_power:healing",
-        "spell_power:lightning", "spell_power:soul", "runelessrpg:max_mana"], "pick": "max" },
-      { "attributes": ["minecraft:generic.armor"] }
+      { "attributes": ["minecraft:generic.armor"] },
+      { "attributes": ["minecraft:generic.armor_toughness"] },
+      { "attributes": ["minecraft:generic.max_health"] },
+      { "attributes": ["runelessrpg:max_mana", "irons_spellbooks:max_mana", "ars_nouveau:ars_nouveau.perk.max_mana"] }
     ],
     "shield": [],
     "jewelry": [],

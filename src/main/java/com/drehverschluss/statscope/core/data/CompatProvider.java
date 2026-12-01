@@ -86,6 +86,21 @@ public interface CompatProvider {
         return null;
     }
 
+    /**
+     * Spell schools of this mod (0.1.1, concept 15.9): Spell Power's registry, only magic schools, without the generic one.
+     * Called once after loading and after each reload.
+     */
+    default void spellSchools(SchoolSink sink) {}
+
+    /** Receives spell schools. */
+    interface SchoolSink {
+        /**
+         * @param attribute  the school's power attribute ("spell_power:fire")
+         * @param genericKey translation key of the name all schools share ("Spell Power"), or null
+         */
+        void school(ResourceLocation attribute, @Nullable String genericKey);
+    }
+
     /** Attribute modifiers the item gives outside the vanilla slot groups (Curios slots). */
     default void attributeGroups(ItemStack stack, Player player, GroupSink sink) {}
 
@@ -95,6 +110,15 @@ public interface CompatProvider {
      */
     default int headerInset(ItemStack stack) {
         return -1;
+    }
+
+    /**
+     * The roll rarity of the item as a word in its color (Apotheosis: "Mythic"), for the style field
+     * {@code apotheosis_rarity_word} (0.1.1), or null.
+     */
+    @Nullable
+    default Component rarityWord(ItemStack stack) {
+        return null;
     }
 
     /** A line the tooltip renderer draws under the title in the same indent (Tooltip Overhaul's rating), or null. */

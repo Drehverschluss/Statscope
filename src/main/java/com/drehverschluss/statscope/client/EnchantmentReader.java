@@ -102,6 +102,7 @@ public final class EnchantmentReader {
 
         List<Share> shares = new ArrayList<>();
         List<ModifierOwner> owners = new ArrayList<>();
+        ModifierAmounts amounts = ModifierAmounts.of(stack); // effective values of attribute effects (Afterwear's wear)
         boolean show = base.isEmpty() || base.equals(base.withTooltip(true)); // showInTooltip is not public
         for (Holder<Enchantment> h : ordered(all, lookup)) {
             int level = all.getLevel(h);
@@ -111,6 +112,7 @@ public final class EnchantmentReader {
             Component plainName = Component.literal(Texts.stripIcon(full.getString()).replaceAll("§.", "").strip()); // keeps the level glyph
             List<Effect> effects = effects(h, access, ctx.rules());
             List<Component> numbers = new ArrayList<>();
+            List<Component> wear = new ArrayList<>();
             boolean flatDamage = false, protection = false;
             for (Effect e : effects) {
                 if (!applies(e, stack)) continue;
@@ -121,7 +123,7 @@ public final class EnchantmentReader {
                         if (n != null && isFlatShare(e)) flatDamage = true;
                     }
                     case ATTRIBUTE -> {
-                        Component n = attribute(e, level);
+                        Component n = attribute(e, level, amounts, wear);
                         if (n != null) numbers.add(n);
                         if (e.modifierId() != null) owners.add(new ModifierOwner(e.modifierId() + "/", plainName));
                     }
@@ -150,6 +152,9 @@ public final class EnchantmentReader {
                 value.append(n);
             }
             if (value != null) value = Component.empty().append(value).withStyle(Style.EMPTY.withColor(valueColor));
+            // 0.1.1 (concept 15.8): the line shows name and level as in the game; the numbers only with the info key, and
+            // then the comparison compares them instead of the level
+            if (!ctx.ctrl()) value = null;
             MutableComponent line = Component.empty().append(full);
             if (value != null) line.append("  ").append(value);
             out.add(TooltipLine.data(line, SectionId.ENCHANTMENTS, "statscope", "data:enchantment", Visibility.ALWAYS)
@@ -165,6 +170,7 @@ public final class EnchantmentReader {
                 if (rest != 0) o.append(" ").append(Component.translatable("statscope.enchantment.origin.other", (rest > 0 ? "+" : "") + rest));
                 info(out, Component.translatable("statscope.enchantment.origin", o), "data:enchantment_origin");
             }
+            for (Component w : wear) info(out, w, "data:enchantment_wear");
             Component desc = description(h);
             if (desc != null) info(out, desc, "data:enchantment_description");
             if (flatDamage && ModList.get() != null && ModList.get().isLoaded("bettercombat")) {
@@ -266,8 +272,12 @@ public final class EnchantmentReader {
         return withChance(e, level, n);
     }
 
+    /**
+     * "+40% Attack Damage" for an attribute effect. If the item is worn (Afterwear scales the modifiers of enchantments too)
+     * the effective value, and "nominal +40% · wear ×0.98" into {@code wear} for the info key (0.1.1).
+     */
     @Nullable
-    private static Component attribute(Effect e, int level) {
+    private static Component attribute(Effect e, int level, ModifierAmounts amounts, List<Component> wear) {
         Float v = LevelValues.eval(e.value(), level);
         if (v == null || e.attribute() == null || e.operation() == null) return null;
         Holder<Attribute> attr = BuiltInRegistries.ATTRIBUTE.getHolder(ResourceLocation.tryParse(e.attribute())).orElse(null);
@@ -278,7 +288,19 @@ public final class EnchantmentReader {
             default -> null;
         };
         if (attr == null || op == null) return null;
-        Component c = attr.value().toComponent(new AttributeModifier(ResourceLocation.withDefaultNamespace("statscope_enchantment"), v, op),
+        double shown = v;
+        if (e.modifierId() != null) {
+            for (ModifierAmounts.Entry m : amounts.matching(e.modifierId() + "/")) {
+                if (!m.attribute().equals(attr) || v == 0) continue;
+                shown = m.effective().amount();
+                double f = shown / v;
+                if (Math.abs(f - 1) > 5e-4) {
+                    wear.add(ModifierAmounts.wear(Component.literal(ModifierAmounts.signed(attr.value(), op, v, net.minecraft.world.item.TooltipFlag.NORMAL)), f));
+                }
+                break;
+            }
+        }
+        Component c = attr.value().toComponent(new AttributeModifier(ResourceLocation.withDefaultNamespace("statscope_enchantment"), shown, op),
             net.minecraft.world.item.TooltipFlag.NORMAL);
         Component cond = condition(e);
         Component n = Component.literal(plain(c.getString()));

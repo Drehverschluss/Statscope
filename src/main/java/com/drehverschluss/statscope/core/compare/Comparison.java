@@ -30,7 +30,8 @@ import org.jetbrains.annotations.Nullable;
  *     attribute; numbers of affixes, gems and the durability bonus count as better when higher.</li>
  * <li>Effects, resistances and legendary powers by affix id: the numbers of the same affix if both texts read the same
  *     apart from the numbers ("55% chance" against "50% chance" → 5%), else only new or lost.</li>
- * <li>Enchantments by id: the number at the enchantment, without one the level; curses count as better when lower.</li>
+ * <li>Enchantments by id: the level ("Sharpness V ▲ 2"); with the info key, when the line shows its numbers, the
+ *     number (0.1.1, concept 15.8); curses count as better when lower.</li>
  * <li>Spells by id: new or lost.</li>
  * <li>Sets: Spell Engine counts only worn pieces, so the swap is worked out here: the hovered item's set gains a piece
  *     (unless the replaced item is from the same set), the replaced item's set loses one.</li>
@@ -82,7 +83,8 @@ public final class Comparison {
         int added = 0;
         for (TooltipLine hl : unmatchedH) {
             if (!countsAsEntry(hl.ident().key())) continue;
-            marks.put(hl.ident().key(), new Mark(Change.NEW, null, true));
+            // a new gem gets an arrow like a new set piece (0.1.1, concept 15.11); its values compare in the affix group
+            marks.put(hl.ident().key(), hl.ident().key().startsWith("gem:") ? new Mark(Change.BETTER, "", true) : new Mark(Change.NEW, null, true));
             added++;
         }
         Map<SectionId, List<Lost>> lost = new EnumMap<>(SectionId.class);
@@ -143,15 +145,15 @@ public final class Comparison {
     @Nullable
     private static Mark mark(String key, TooltipLine h, TooltipLine e, Map<String, TooltipLine> hText, Map<String, TooltipLine> eText,
                              Function<String, Polarity> polarity) {
-        if (key.startsWith("total:") || key.startsWith("affix_stat:")) {
+        if (key.startsWith("total:") || key.startsWith("affix_stat:") || key.startsWith("gem_stat:")) {
             String a = statValue(h), b = statValue(e);
             Numbers.Shown x = Numbers.first(a), y = Numbers.first(b);
             if (x == null || y == null) return null;
             return of(x, y, polarity.apply(attributeOf(key)), false);
         }
         if (key.startsWith("ench:") || key.startsWith("curse:")) {
-            // the number at the enchantment ("+2 Attack Damage" against "+3": 1); only enchantments without a number
-            // (or with numbers that read differently) compare their level (phase 5, part 0)
+            // with the info key the number at the enchantment ("+2 Attack Damage" against "+3": 1); without it the line
+            // has no number and the level counts ("Sharpness V ▲ 2", 0.1.1), as for enchantments without a number
             Polarity p = key.startsWith("curse:") ? Polarity.LOWER : Polarity.HIGHER;
             double lh = h.ident().value(), le = e.ident().value();
             String vh = enchantValue(h), ve = enchantValue(e);
@@ -164,14 +166,12 @@ public final class Comparison {
             }
             return m == null ? null : m.withEquipped(enchantText(e));
         }
-        if (key.startsWith("affix:")) {
+        if (key.startsWith("affix:") || key.startsWith("gem_effect:")) {
             TooltipLine th = hText.getOrDefault(key, h), te = eText.getOrDefault(key, e);
             return numbers(paragraph(th), paragraph(te), Polarity.HIGHER);
         }
-        if (key.startsWith("gem:")) {
-            return h.payload() instanceof Payload.Gem a && e.payload() instanceof Payload.Gem b
-                ? numbers(a.bonus().getString(), b.bonus().getString(), Polarity.HIGHER) : null;
-        }
+        // the same gem in both: no marker (0.1.1); a different purity shows in the lines of the affix group
+        if (key.startsWith("gem:")) return null;
         if (key.equals("sockets_empty")) return count(h, e, Polarity.NEUTRAL);
         if (key.equals("durability_bonus")) return count(h, e, Polarity.HIGHER);
         return null;
@@ -244,6 +244,7 @@ public final class Comparison {
     static String attributeOf(String key) {
         String[] parts = key.split("\\|");
         if (key.startsWith("total:")) return parts[0].substring("total:".length());
+        if (key.startsWith("gem_stat:")) return parts[0].substring("gem_stat:".length());
         return parts.length >= 3 ? parts[parts.length - 2] : parts[0];
     }
 
