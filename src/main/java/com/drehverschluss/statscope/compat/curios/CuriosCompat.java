@@ -1,12 +1,9 @@
 package com.drehverschluss.statscope.compat.curios;
 
 import com.drehverschluss.statscope.core.data.CompatProvider;
-import com.google.common.collect.Multimap;
+import com.drehverschluss.statscope.core.data.SlotGroups;
 import java.util.Map;
-import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.ai.attributes.Attribute;
-import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import top.theillusivec4.curios.api.CuriosApi;
@@ -30,23 +27,15 @@ public final class CuriosCompat implements CompatProvider {
 
     @Override
     public void attributeGroups(ItemStack stack, Player player, GroupSink sink) {
-        Map<String, ISlotType> slots = itemSlots(stack, player);
-        for (Map.Entry<String, ISlotType> en : slots.entrySet()) {
-            String slot = en.getKey();
+        // multiplayer with Accessories' compat layer: a Curios slot the client cannot map ("head") throws; that slot is
+        // skipped instead of switching the whole integration off (phase 6, dedicated server)
+        SlotGroups.read(itemSlots(stack, player).keySet(), slot -> {
             SlotContext ctx = new SlotContext(slot, player, 0, false, true);
-            Multimap<Holder<Attribute>, AttributeModifier> mods;
-            try {
-                mods = CuriosApi.getAttributeModifiers(ctx, CuriosApi.getSlotId(ctx), stack);
-            } catch (RuntimeException e) {
-                // multiplayer with Accessories' compat layer: a Curios slot the client cannot map ("head") throws; skip
-                // that slot instead of switching the whole integration off (phase 6, dedicated server)
-                skipped(slot, e);
-                continue;
-            }
-            if (mods.isEmpty()) continue;
+            return CuriosApi.getAttributeModifiers(ctx, CuriosApi.getSlotId(ctx), stack);
+        }, CuriosCompat::skipped, (slot, mods) -> {
             String key = "curios.identifier." + slot;
             sink.group("curios:" + slot, Component.translatableWithFallback(key, capitalize(slot)), mods, SOURCE);
-        }
+        });
     }
 
     /**

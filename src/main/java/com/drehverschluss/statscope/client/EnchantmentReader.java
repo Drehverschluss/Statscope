@@ -102,7 +102,7 @@ public final class EnchantmentReader {
 
         List<Share> shares = new ArrayList<>();
         List<ModifierOwner> owners = new ArrayList<>();
-        ModifierAmounts amounts = ModifierAmounts.of(stack); // effective values of attribute effects (Afterwear's wear)
+        ModifierAmounts amounts = ModifierAmounts.of(stack, providers, ctx.player()); // effective values of attribute effects (Afterwear's wear)
         boolean show = base.isEmpty() || base.equals(base.withTooltip(true)); // showInTooltip is not public
         for (Holder<Enchantment> h : ordered(all, lookup)) {
             int level = all.getLevel(h);

@@ -230,7 +230,9 @@ public final class ApotheosisCompat implements CompatProvider {
     private static void sockets(ItemStack stack, AttributeTooltipContext actx, StyleDef style, DataOutput out) {
         int sockets = SocketHelper.getSockets(stack);
         if (sockets <= 0) return;
-        com.drehverschluss.statscope.client.ModifierAmounts mods = com.drehverschluss.statscope.client.ModifierAmounts.of(stack);
+        // the modifiers of every slot, Curios included (0.1.2: gems on jewelry come through Curios, not forEachModifier)
+        com.drehverschluss.statscope.client.ModifierAmounts mods = com.drehverschluss.statscope.client.ModifierAmounts.of(stack,
+            com.drehverschluss.statscope.client.CompatManager.active(), actx.player());
         int empty = 0;
         java.util.Map<String, Integer> seen = new java.util.HashMap<>();
         for (GemInstance g : SocketHelper.getGems(stack)) {
@@ -247,13 +249,12 @@ public final class ApotheosisCompat implements CompatProvider {
                 "data:socket", Visibility.ALWAYS).withPayload(new Payload.Gem(g.gemStack(), bonus, name)).withIdent(TooltipLine.Ident.of("gem:" + gemId + suffix, name)));
             // info key: the bonus with its effective value
             String socketPrefix = g.gem().getId() + "_modifier_" + g.category().getSlots().id().toShortLanguageKey() + "_" + g.slot();
-            Component info = mods.effective(socketPrefix, actx.flag(), style);
-            if (info == null) info = bonus;
+            Component info = mods.socketInfo(socketPrefix, bonus, actx.flag(), style);
             Style dim = Style.EMPTY.withColor(style.hybridColors().status());
             out.add(TooltipLine.data(Component.literal("   ").append(Component.empty().append(info).withStyle(dim)), SectionId.SOCKETS, "apotheosis",
                 "data:socket_info", Visibility.CTRL).withPayload(new Payload.Paragraph("socket_info", Component.empty().append(info).withStyle(dim), false, null)));
             // a bonus without an attribute: an effect line in the affix group
-            if (!mods.any(g.gem().getId() + "_modifier_") && !bonus.getString().isBlank()) {
+            if (mods.gemNeedsEffectLine(gemId, bonus)) {
                 Component body = Component.empty().append(bonus).withStyle(Style.EMPTY.withColor(style.hybridColors().effect()));
                 out.add(TooltipLine.data(Component.literal(style.bullets().gemEffect()).append(body), SectionId.EFFECTS, "apotheosis", "data:gem_effect",
                     Visibility.ALWAYS).withPayload(new Payload.Paragraph("gem_effect", body, false, Texts.effectKey(bonus)))

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- Gem bonuses on jewelry and other Curios/Accessories items no longer show up twice: a gem that gives an attribute now has only its ◇ line in the affix group, without a second effect line. Gems without an attribute (effects) keep their effect line.
+- Ctrl on a socket of jewelry now shows the gem's effective values, like on weapons and armor.
+
 ## 0.1.1
 
 - Base values and core stats only show attributes from the item itself and from the power level. Values that only affixes or gems give now stand in the affix group: the affix line shows the sum of affix and gem (Ctrl shows both parts), and a value that only a gem gives gets its own ◇ line. A crit affix with a crit gem no longer adds a crit chance to the core stats.
