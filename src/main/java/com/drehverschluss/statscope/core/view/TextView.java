@@ -7,12 +7,14 @@ import com.drehverschluss.statscope.core.model.SectionId;
 import com.drehverschluss.statscope.core.model.TooltipLine;
 import com.drehverschluss.statscope.core.model.TooltipModel;
 import com.drehverschluss.statscope.core.style.StyleDef;
+import com.drehverschluss.statscope.core.text.Glyphs;
 import com.mojang.datafixers.util.Either;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.MutableComponent;
@@ -90,7 +92,15 @@ public final class TextView {
             }
             List<TooltipLine> raw = lines;
             if (ss.id() == SectionId.TYPE) lines = joinTypeLine(lines);
+            // 0.1.3 (concept 16.2): equal spell schools in one line, not with the info key and not in a comparison
+            SchoolFold.Plan fold = cv == null && !opt.ctrl ? SchoolFold.plan(lines, l -> true) : SchoolFold.Plan.NONE;
             for (TooltipLine l : lines) {
+                if (fold.skip(l)) continue;
+                List<TooltipLine> group = fold.groupAt(l);
+                if (group != null) {
+                    foldedSchools(out, group, style, opt.labels);
+                    continue;
+                }
                 add(out, l, style, opt.labels, cmp, all);
                 // the equipped enchantment with the info key ("equipped: Sharpness V (+3 Attack Damage)", phase 5)
                 CompareResult.Mark mk = opt.ctrl && cmp != null && all ? cmp.markOf(l) : null;
@@ -163,6 +173,28 @@ public final class TextView {
             out.add(Either.right(l.content().right().orElseThrow()));
             if (labels) out.add(Either.left(Component.literal("  [" + l.ruleId() + "]").withStyle(Style.EMPTY.withColor(style.colors().debug()))));
         }
+    }
+
+    /** Equal spell schools, plain: "◇ +9.74% Spell Power" and the schools indented in the line below (0.1.3). */
+    private static void foldedSchools(List<Either<FormattedText, TooltipComponent>> out, List<TooltipLine> group, StyleDef style, boolean labels) {
+        TooltipLine first = group.get(0);
+        boolean star = SchoolFold.star(group);
+        String bullet = switch (first.ruleId()) {
+            case "data:gem_stat" -> style.bullets().gem();
+            case "data:affix_stat" -> star ? style.bullets().affixStar() : style.bullets().affix();
+            default -> style.bullets().base();
+        };
+        MutableComponent c = Component.empty();
+        if (!bullet.isEmpty()) {
+            c.append(Component.literal(bullet).withStyle("data:base".equals(first.ruleId()) ? Style.EMPTY : Style.EMPTY.withColor(style.colors().affix())));
+        }
+        int icon = SchoolFold.headIcon(group);
+        if (icon >= 0) c.append(Component.literal(Glyphs.toString(icon) + " ").withStyle(ChatFormatting.WHITE));
+        c.append(SchoolFold.head(group));
+        if (star && "data:base".equals(first.ruleId())) c.append(Component.literal(" " + style.bullets().star()).withStyle(Style.EMPTY.withColor(style.hybridColors().star())));
+        if (labels) c.append(Component.literal(" [" + first.ruleId() + " ×" + group.size() + "]").withStyle(Style.EMPTY.withColor(style.colors().debug())));
+        out.add(Either.left(c));
+        out.add(Either.left(Component.literal("   ").append(SchoolFold.schools(group, Style.EMPTY.withColor(style.colors().dim())))));
     }
 
     /** "▲ 0.30", "▼ 0.25" or "new" in the style colors. */

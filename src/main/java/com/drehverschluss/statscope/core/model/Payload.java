@@ -48,17 +48,38 @@ public sealed interface Payload {
      * @param school the school's own name ("Fire") of a spell school core stat, or null (0.1.1)
      * @param group  the name the schools share ("Spell Power") if this school may be folded together with others of the
      *               same value, or null (0.1.1, concept 15.10)
+     * @param fold   what a school line of the base values or the affix group needs to fold together with others (0.1.3,
+     *               concept 16.2), or null (core stats, other attributes)
      */
     record Stat(int icon, Component value, Component name, Component text, boolean star, @Nullable Component school,
-                @Nullable Component group) implements Payload {
+                @Nullable Component group, @Nullable Fold fold) implements Payload {
         public Stat(int icon, Component value, Component name, Component text, boolean star) {
-            this(icon, value, name, text, star, null, null);
+            this(icon, value, name, text, star, null, null, null);
+        }
+
+        public Stat(int icon, Component value, Component name, Component text, boolean star, @Nullable Component school, @Nullable Component group) {
+            this(icon, value, name, text, star, school, group, null);
         }
 
         public Stat withSchool(@Nullable Component school, @Nullable Component group) {
-            return new Stat(icon, value, name, text, star, school, group);
+            return new Stat(icon, value, name, text, star, school, group, fold);
+        }
+
+        public Stat withFold(@Nullable Fold f) {
+            return new Stat(icon, value, name, text, star, school, group, f);
         }
     }
+
+    /**
+     * Data of a spell school line outside the core stats for folding equal schools (0.1.3, concept 16.2).
+     *
+     * @param operation  the modifier operation the line shows ("add_multiplied_total"; "merged" for a base attribute line),
+     *                   lines of different operations never fold together
+     * @param order      position of the school in the school list (Spell Power's registry, then the rule files): the order
+     *                   of the schools in the second line, as in the small core stat line
+     * @param groupIcon  icon glyph of the shared name ({@code spell_power:generic} of an icon pack), or -1
+     */
+    record Fold(String operation, int order, int groupIcon) {}
 
     /**
      * A text block of an affix: effect, resistance or legendary power.

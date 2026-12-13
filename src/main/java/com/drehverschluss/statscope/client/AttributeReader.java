@@ -178,7 +178,7 @@ public final class AttributeReader {
         }
         if (rangeLine != null && !rangeInCore) addTotal(rangeLine, SectionId.BASE, false, style, ctx, out, desc, Set.of());
         for (Built b : totals) {
-            if (!core.contains(b)) addTotal(b, SectionId.BASE, false, style, ctx, out, desc, Set.of());
+            if (!core.contains(b)) addTotal(b, SectionId.BASE, false, style, ctx, out, desc, schools);
         }
         // stat affixes in a fixed order (phase 6): those on core stat attributes first, then by attribute id
         List<String> coreOrder = new ArrayList<>();
@@ -433,6 +433,7 @@ public final class AttributeReader {
         boolean asRange = range != null && attr.is(Attributes.ENTITY_INTERACTION_RANGE) && range.groups.contains(group);
         boolean noEffect = asRange && !range.result.modifiersWork();
         Attribute a = attr.value();
+        Set<ResourceLocation> schools = Schools.of(ctx.rules());
         for (StatLines.GroupLine gl : StatLines.affixGroup(parts, withGems)) {
             AttributePart p = gl.lead();
             boolean gemOnly = gl.gemOnly();
@@ -451,6 +452,8 @@ public final class AttributeReader {
             TextColor color0 = noEffect ? ctx.style().colors().dim() : ctx.style().colors().affix();
             Style color = Style.EMPTY.withColor(color0);
             Stat stat = stat(attr, nameKey, text, color0, signedValue(a, p.operation(), amount, ctx), p.star());
+            // 0.1.3 (concept 16.2): a spell school can fold together with other schools of the same value
+            if (!asRange) stat = foldable(stat, attr, p.operation().getSerializedName(), schools);
             String attrKey = attrKey(attr, p.operation(), nameKey);
             List<TooltipLine> lines = new ArrayList<>();
             String key = gemOnly ? "gem_stat:" + attrKey : "affix_stat:" + affixId(p.modifierId()) + "|" + attrKey;
@@ -531,13 +534,10 @@ public final class AttributeReader {
         Stat stat = stat(b.attr, b.nameKey, b.text, improved, b.value, e.star());
         if (section == SectionId.CORE && schools.contains(e.attribute())) {
             // a spell school (0.1.1): its own name and the shared one, so a view can fold schools of the same value together
-            String full = Component.translatable(b.attr.value().getDescriptionId()).getString();
-            String own = Schools.shortName(full);
-            String generic = Schools.genericName();
-            Style st = stat.payload.text().getStyle();
-            Component school = Component.literal(own != null ? own : Texts.stripIcon(full).strip()).withStyle(st);
-            Component group = own != null && generic != null ? Component.literal(generic).withStyle(st) : null;
-            stat = new Stat(stat.icon, stat.body, stat.payload.withSchool(school, group));
+            stat = withSchool(stat, b.attr);
+        } else if (section == SectionId.BASE && b.nameKey == null) {
+            // 0.1.3 (concept 16.2): also in the base values
+            stat = foldable(stat, b.attr, e.operation() == null ? "merged" : e.operation().getSerializedName(), schools);
         }
         MutableComponent line = iconLine(style.bullets().base(), Style.EMPTY, stat);
         if (e.star()) line.append(Component.literal(" " + style.bullets().star()).withStyle(Style.EMPTY.withColor(style.hybridColors().star())));
@@ -555,6 +555,29 @@ public final class AttributeReader {
             breakdown(b, section, named, style, ctx, out);
         }
         describe(desc, b.nameKey != null ? b.nameKey : b.attr.value().getDescriptionId(), section, e, style, out);
+    }
+
+    /** The school's own name and the shared one ("Fire", "Spell Power"; Healing Power has no shared name). */
+    private static Stat withSchool(Stat stat, Holder<Attribute> attr) {
+        String full = Component.translatable(attr.value().getDescriptionId()).getString();
+        String own = Schools.shortName(full);
+        String generic = Schools.genericName();
+        Style st = stat.payload.text().getStyle();
+        Component school = Component.literal(own != null ? own : Texts.stripIcon(full).strip()).withStyle(st);
+        Component group = own != null && generic != null ? Component.literal(generic).withStyle(st) : null;
+        return new Stat(stat.icon, stat.body, stat.payload.withSchool(school, group));
+    }
+
+    /**
+     * A spell school line of the base values or the affix group (0.1.3, concept 16.2): school names plus what the view
+     * needs to fold equal schools into one line (operation, place in the school list, icon of the shared name). Other
+     * attributes stay as they are.
+     */
+    private static Stat foldable(Stat stat, Holder<Attribute> attr, String operation, Set<ResourceLocation> schools) {
+        ResourceLocation id = attr.unwrapKey().map(k -> k.location()).orElse(null);
+        if (id == null || !schools.contains(id)) return stat;
+        Stat s = withSchool(stat, attr);
+        return new Stat(s.icon, s.body, s.payload.withFold(new Payload.Fold(operation, Schools.order(schools, id), Schools.genericIcon())));
     }
 
     /**

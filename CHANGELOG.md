@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+- Several spell schools with the same value now fold into one line in the base values and the affix group too, like the core stats of staffs: "◇ +9.74% Spell Power" with the schools in a small line below. A gem that gives every school (Warlord on helmets) no longer makes the tooltip a long list. Healing Power keeps its own line; only lines of the same kind (base value, affix, gem), the same operation and the same shown number fold together. Ctrl and the comparison show every school on its own, as before.
+
 ## 0.1.2
 
 - Gem bonuses on jewelry and other Curios/Accessories items no longer show up twice: a gem that gives an attribute now has only its ◇ line in the affix group, without a second effect line. Gems without an attribute (effects) keep their effect line.

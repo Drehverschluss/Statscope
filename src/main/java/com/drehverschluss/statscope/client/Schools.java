@@ -47,6 +47,22 @@ public final class Schools {
         return s.isEmpty() ? null : s;
     }
 
+    /** Icon glyph of the shared name ("Spell Power" of an icon pack), or -1 (0.1.3). */
+    public static synchronized int genericIcon() {
+        if (genericKey == null) return -1;
+        return com.drehverschluss.statscope.core.text.Glyphs.firstIcon(Component.translatable(genericKey).getString());
+    }
+
+    /** Position of the school in {@link #of} (registry, then the rule files), or a large number (0.1.3). */
+    public static int order(Set<ResourceLocation> schools, ResourceLocation id) {
+        int i = 0;
+        for (ResourceLocation s : schools) {
+            if (s.equals(id)) return i;
+            i++;
+        }
+        return Integer.MAX_VALUE;
+    }
+
     /**
      * The school's own part of its name: "Fire" from "Fire Spell Power", "Arkane" from "Arkane Zauberkraft", "Feuer" from
      * "Feuer-Zauberkraft". Null if the name does not end with the shared name (Healing: "Healing Power"); such a school

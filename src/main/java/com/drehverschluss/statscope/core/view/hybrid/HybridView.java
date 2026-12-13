@@ -14,6 +14,7 @@ import com.drehverschluss.statscope.core.text.Glyphs;
 import com.drehverschluss.statscope.core.text.Texts;
 import com.drehverschluss.statscope.core.view.DebugInfo;
 import com.drehverschluss.statscope.core.view.Headings;
+import com.drehverschluss.statscope.core.view.SchoolFold;
 import com.drehverschluss.statscope.core.view.TextView;
 import com.drehverschluss.statscope.core.view.hybrid.HybridElement.Cell;
 import com.drehverschluss.statscope.core.view.hybrid.HybridElement.Row;
@@ -692,10 +693,18 @@ public final class HybridView {
         StyleDef.Legendary leg = style.legendary();
         boolean inline = "line".equals(leg.display());
         boolean showName = leg.nameShown(opt.ctrl);
+        // 0.1.3 (concept 16.2): equal spell schools in one line, not with the info key and not in a comparison
+        SchoolFold.Plan fold = cv == null && !opt.ctrl ? SchoolFold.plan(lines, l -> !baseProperty(id, l)) : SchoolFold.Plan.NONE;
         for (int i = 0; i < lines.size(); i++) {
             TooltipLine l = lines.get(i);
             if (!l.isText()) {
                 foreign(l, out);
+                continue;
+            }
+            if (fold.skip(l)) continue;
+            List<TooltipLine> group = fold.groupAt(l);
+            if (group != null) {
+                foldedSchools(group, statBullet(id, l), align, out);
                 continue;
             }
             Payload p = l.payload();
@@ -721,16 +730,11 @@ public final class HybridView {
                 }
                 if (!showName) continue;
             }
-            if (p instanceof Payload.Stat s && id == SectionId.BASE && "property".equals(style.coreStats().baseValues()) && !accent(l)
-                && !signed(s.value().getString())) {
+            if (baseProperty(id, l)) {
                 // phase 5 (Path of Exile): "Attack Damage: 5" for the absolute values of a tool; "+3 Armor" stays a mod line
                 propertyStat(l, align, out);
             } else if (p instanceof Payload.Stat) {
-                // lines of a gem alone ("◇", 0.1.1) have their own bullet
-                String bullet = id == SectionId.AFFIXES ? ("data:gem_stat".equals(l.ruleId()) ? style.bullets().gem() : style.bullets().affix())
-                    : style.bullets().base();
-                TextColor bc = id == SectionId.AFFIXES ? style.colors().affix() : style.colors().dim();
-                stat(l, bullet.isEmpty() ? null : Component.literal(bullet).withStyle(Style.EMPTY.withColor(bc)), align, out);
+                stat(l, statBullet(id, l), align, out);
             } else if (p instanceof Payload.Paragraph para) {
                 paragraph(l, para, align, out);
             } else if (p instanceof Payload.Gem gem) {
@@ -747,6 +751,38 @@ public final class HybridView {
                 plain(l, accent(l) ? LEFT : align, out);
             }
         }
+    }
+
+    /** Path of Exile: an absolute base value ("Attack Damage: 5") is a property, not a mod line (phase 5). */
+    private boolean baseProperty(SectionId id, TooltipLine l) {
+        return l.payload() instanceof Payload.Stat s && id == SectionId.BASE && "property".equals(style.coreStats().baseValues()) && !accent(l)
+            && !signed(s.value().getString());
+    }
+
+    /** Bullet of an attribute line of the section: lines of a gem alone ("◇", 0.1.1) have their own. */
+    @Nullable
+    private Component statBullet(SectionId id, TooltipLine l) {
+        String bullet = id == SectionId.AFFIXES ? ("data:gem_stat".equals(l.ruleId()) ? style.bullets().gem() : style.bullets().affix())
+            : style.bullets().base();
+        TextColor bc = id == SectionId.AFFIXES ? style.colors().affix() : style.colors().dim();
+        return bullet.isEmpty() ? null : Component.literal(bullet).withStyle(Style.EMPTY.withColor(bc));
+    }
+
+    /**
+     * Equal spell schools in one line (0.1.3, concept 16.2): the first row like an attribute line of its kind ([bullet]
+     * [icon of the shared name] "+9.74% Spell Power" [★]), the second row the schools with icon and name, small, indented to
+     * where the text of the first row starts (left-aligned sections), breaking only at " · " like the small core stat line.
+     */
+    private void foldedSchools(List<TooltipLine> group, @Nullable Component bullet, String align, List<Object> out) {
+        List<Cell> prefix = new ArrayList<>();
+        if (bullet != null) prefix.add(text(bullet, 1F));
+        iconPrefix(SchoolFold.headIcon(group), align, prefix);
+        List<Cell> suffix = SchoolFold.star(group) ? List.of(text(star(), 1F)) : List.of();
+        wrapped(prefix, SchoolFold.head(group), suffix, align, 0, false, 1F, out);
+        int pw = 0;
+        if (LEFT.equals(align)) for (Cell c : prefix) pw += c.width();
+        List<Cell> indent = pw > 0 ? List.of(new Cell(null, null, 1F, pw, 0)) : List.of();
+        wrapped(indent, SchoolFold.schools(group, dim()), List.of(), align, 0, false, small, out);
     }
 
     /**
