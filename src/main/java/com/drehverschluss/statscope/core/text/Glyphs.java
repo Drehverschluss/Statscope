@@ -38,6 +38,21 @@ public final class Glyphs {
         return -1;
     }
 
+    /** The icon code point if the text starts with one (only formatting codes and spaces before it), or -1. */
+    public static int leadingIcon(String s) {
+        for (int i = 0; i < s.length(); ) {
+            int cp = s.codePointAt(i);
+            if (cp == '§' && i + 1 < s.length()) {
+                i += 2;
+                continue;
+            }
+            if (isIcon(cp)) return cp;
+            if (!Character.isWhitespace(cp)) return -1;
+            i += Character.charCount(cp);
+        }
+        return -1;
+    }
+
     /**
      * Removes the first occurrence of the icon together with the formatting codes right around it and one space after
      * it. "§f&lt;icon&gt;§r Attack Damage" → "Attack Damage", "30.7 §f&lt;icon&gt;§r Attack Damage" → "30.7 Attack Damage".

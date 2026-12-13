@@ -85,6 +85,9 @@ public final class HybridView {
     /** Result: the elements (without index 0) and their shared layout. */
     public record Result(List<Either<FormattedText, TooltipComponent>> elements, HybridLayout layout) {}
 
+    /** Pixels between an enchantment icon and the name (the glyph's advance already has one). */
+    private static final int ENCHANT_ICON_GAP = 2;
+
     private final StyleDef style;
     private final Options opt;
     private final Measure m;
@@ -92,6 +95,11 @@ public final class HybridView {
     private final int lh;
     private final float small;
     private final int iconCol;
+    /**
+     * Icon column of the enchantment rows (0.1.4): one width for all of them, wide enough for the widest enchantment icon
+     * and a small gap, so names with and without icon line up (icon pack enchantment icons are wider than attribute icons).
+     */
+    private int enchantCol;
     /** Wrap width of this pass (second pass: the width of the widest row that does not wrap). */
     private int wrapAt;
     private boolean wrappedAny;
@@ -145,6 +153,10 @@ public final class HybridView {
     }
 
     private Result build(TooltipModel model) {
+        enchantCol = iconCol;
+        for (TooltipLine l : model.lines()) {
+            if (l.payload() instanceof Payload.Enchant en && en.icon() >= 0) enchantCol = Math.max(enchantCol, m.width(icon(en.icon())) + ENCHANT_ICON_GAP);
+        }
         Map<SectionId, List<TooltipLine>> all = new EnumMap<>(SectionId.class);
         Map<SectionId, List<TooltipLine>> shown = new EnumMap<>(SectionId.class);
         for (TooltipLine l : model.lines()) {
@@ -1034,7 +1046,12 @@ public final class HybridView {
      */
     private void enchantRow(Payload.Enchant en, TooltipLine l, String align, List<Object> out) {
         List<Cell> prefix = new ArrayList<>();
-        iconPrefix(en.icon(), align, prefix);
+        if (iconCol > 0 && LEFT.equals(align)) {
+            // the same column width in every enchantment row: names line up (0.1.4)
+            prefix.add(new Cell(en.icon() >= 0 ? icon(en.icon()) : null, null, 1F, enchantCol, 0));
+        } else {
+            iconPrefix(en.icon(), align, prefix);
+        }
         List<Cell> right = right(l);
         int pw = 0, rw = rightWidth(right);
         for (Cell c : prefix) pw += c.width();
@@ -1203,7 +1220,8 @@ public final class HybridView {
         MutableComponent names = Component.empty();
         for (int i = 0; i < lost.size(); i++) {
             if (i > 0) names.append(", ");
-            names.append(Component.literal(Texts.stripIcon(lost.get(i).name().getString()).replaceAll("§.", "").strip()));
+            // only an icon in front goes; a later glyph is an enchantment's level badge and stays (phase 11)
+            names.append(Texts.plainKeepGlyphs(Texts.stripLeadingIcon(lost.get(i).name().getString())));
         }
         Component line = lost.size() == 1
             ? Component.translatable("statscope.compare.lost.one", down, names)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+- Enchantments without an icon of their own no longer show an icon pack's level badge in front of their name: the level stays behind the name, also in the Ctrl breakdowns and in the list of lost enchantments of the comparison. Enchantment names with an icon now line up with those without (the space behind the icon is gone); tooltips without an icon pack look as before.
+
 ## 0.1.3
 
 - Several spell schools with the same value now fold into one line in the base values and the affix group too, like the core stats of staffs: "◇ +9.74% Spell Power" with the schools in a small line below. A gem that gives every school (Warlord on helmets) no longer makes the tooltip a long list. Healing Power keeps its own line; only lines of the same kind (base value, affix, gem), the same operation and the same shown number fold together. Ctrl and the comparison show every school on its own, as before.

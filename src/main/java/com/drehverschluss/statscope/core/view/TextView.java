@@ -8,6 +8,7 @@ import com.drehverschluss.statscope.core.model.TooltipLine;
 import com.drehverschluss.statscope.core.model.TooltipModel;
 import com.drehverschluss.statscope.core.style.StyleDef;
 import com.drehverschluss.statscope.core.text.Glyphs;
+import com.drehverschluss.statscope.core.text.Texts;
 import com.mojang.datafixers.util.Either;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -237,7 +238,7 @@ public final class TextView {
         MutableComponent names = Component.empty();
         for (int i = 0; i < lost.size(); i++) {
             if (i > 0) names.append(", ");
-            names.append(lost.get(i).name().getString());
+            names.append(Texts.plainKeepGlyphs(lost.get(i).name().getString())); // level badges stay white (phase 11)
         }
         out.add(Either.left((lost.size() == 1 ? Component.translatable("statscope.compare.lost.one", down, names)
             : Component.translatable("statscope.compare.lost.many." + id.id(), down, lost.size(), names)).withStyle(red)));

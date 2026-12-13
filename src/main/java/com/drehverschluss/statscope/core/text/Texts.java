@@ -100,7 +100,15 @@ public final class Texts {
      * kept). "§f&lt;icon&gt;§r +3 Armor" → (icon, "+3 Armor").
      */
     public static IconSplit splitIcon(FormattedText text) {
-        int icon = Glyphs.firstIcon(text.getString());
+        return splitIcon(text, Glyphs.firstIcon(text.getString()));
+    }
+
+    /**
+     * Splits off a known icon glyph (its first occurrence) the same way as {@link #splitIcon(FormattedText)}. With
+     * {@code icon} &lt; 0 the text stays whole and has no icon. Used where only part of a line may bring the icon, so a
+     * later glyph (an enchantment level badge of an icon pack) never becomes the icon (phase 11).
+     */
+    public static IconSplit splitIcon(FormattedText text, int icon) {
         if (icon < 0) return new IconSplit(-1, text instanceof Component c ? c : Component.literal(text.getString()));
         String g = Glyphs.toString(icon);
         MutableComponent out = Component.empty();
@@ -116,8 +124,13 @@ public final class Texts {
                 }
             }
             if (done[1] && !part.isEmpty()) {
-                if (part.charAt(0) == ' ') part = part.substring(1);
-                if (!part.isEmpty()) done[1] = false;
+                // the space may stand behind formatting codes: icon packs write "§f<icon> §rName" (0.1.4: names line up)
+                int i = 0;
+                while (i + 1 < part.length() && part.charAt(i) == '§') i += 2;
+                if (i < part.length()) {
+                    if (part.charAt(i) == ' ') part = part.substring(0, i) + part.substring(i + 1);
+                    done[1] = false;
+                }
             }
             if (!part.isEmpty()) out.append(Component.literal(part).withStyle(style));
             return Optional.empty();
@@ -129,6 +142,41 @@ public final class Texts {
     public static String stripIcon(String s) {
         int icon = Glyphs.firstIcon(s);
         return (icon >= 0 ? Glyphs.strip(s, icon) : s).strip();
+    }
+
+    /**
+     * The string without an icon glyph at its start (only formatting codes and spaces before it), trimmed. A glyph later
+     * in the text stays: "§f&lt;icon&gt;§r Sharpness" → "Sharpness", "Lucid §f&lt;II&gt;§r" stays (phase 11).
+     */
+    public static String stripLeadingIcon(String s) {
+        int icon = Glyphs.leadingIcon(s);
+        return (icon >= 0 ? Glyphs.strip(s, icon) : s).strip();
+    }
+
+    /**
+     * Plain text for a line drawn in one color: formatting codes removed, but icon glyphs keep white so the color of the
+     * line does not tint resource pack badges ("Lucid &lt;II&gt;" in the comparison's lost line, phase 11).
+     */
+    public static MutableComponent plainKeepGlyphs(String s) {
+        MutableComponent out = Component.empty();
+        String t = s.replaceAll("§.", "").replaceAll("\\s+", " ").strip();
+        StringBuilder run = new StringBuilder();
+        boolean glyphRun = false;
+        for (int i = 0; i < t.length(); ) {
+            int cp = t.codePointAt(i);
+            boolean g = Glyphs.isIcon(cp);
+            if (g != glyphRun && !run.isEmpty()) {
+                out.append(glyphRun ? Component.literal(run.toString()).withStyle(Style.EMPTY.withColor(0xFFFFFF)) : Component.literal(run.toString()));
+                run.setLength(0);
+            }
+            glyphRun = g;
+            run.appendCodePoint(cp);
+            i += Character.charCount(cp);
+        }
+        if (!run.isEmpty()) {
+            out.append(glyphRun ? Component.literal(run.toString()).withStyle(Style.EMPTY.withColor(0xFFFFFF)) : Component.literal(run.toString()));
+        }
+        return out;
     }
 
     /** Icon glyph and the rest of a line. */

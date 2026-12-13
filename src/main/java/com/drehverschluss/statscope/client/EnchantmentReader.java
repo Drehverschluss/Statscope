@@ -6,6 +6,7 @@ import com.drehverschluss.statscope.core.data.DataContext;
 import com.drehverschluss.statscope.core.data.DataOutput;
 import com.drehverschluss.statscope.core.enchant.EnchantAnalyzer;
 import com.drehverschluss.statscope.core.enchant.EnchantAnalyzer.Effect;
+import com.drehverschluss.statscope.core.enchant.EnchantNames;
 import com.drehverschluss.statscope.core.enchant.EnchantRules.Category;
 import com.drehverschluss.statscope.core.enchant.LevelValues;
 import com.drehverschluss.statscope.core.model.Payload;
@@ -109,7 +110,9 @@ public final class EnchantmentReader {
             int baseLevel = base.getLevel(h);
             boolean raised = level != baseLevel;
             Component full = Enchantment.getFullname(h, level);
-            Component plainName = Component.literal(Texts.stripIcon(full.getString()).replaceAll("§.", "").strip()); // keeps the level glyph
+            // phase 11 (concept 16.3): the icon comes only from the enchantment's own name, never from a level glyph
+            Component name = h.value().description();
+            Component plainName = Component.literal(EnchantNames.plainName(name, full)); // keeps the level (glyph)
             List<Effect> effects = effects(h, access, ctx.rules());
             List<Component> numbers = new ArrayList<>();
             List<Component> wear = new ArrayList<>();
@@ -143,7 +146,7 @@ public final class EnchantmentReader {
                 }
             }
             if (!show) continue;
-            Texts.IconSplit sp = Texts.splitIcon(full);
+            Texts.IconSplit sp = EnchantNames.split(name, full);
             TextColor valueColor = raised ? ctx.style().colors().improved() : ctx.style().hybridColors().enchantmentValue();
             MutableComponent value = null;
             for (Component n : distinct(numbers)) {
@@ -160,7 +163,7 @@ public final class EnchantmentReader {
             out.add(TooltipLine.data(line, SectionId.ENCHANTMENTS, "statscope", "data:enchantment", Visibility.ALWAYS)
                 .withPayload(new Payload.Enchant(sp.icon(), sp.rest(), value))
                 .withIdent(TooltipLine.Ident.of((h.is(EnchantmentTags.CURSE) ? "curse:" : "ench:")
-                    + h.unwrapKey().map(k -> k.location().toString()).orElse("?"), sp.rest(), level)));
+                    + h.unwrapKey().map(k -> k.location().toString()).orElse("?"), plainName, level)));
             // info key: origin of the level, description, notes
             if (raised) {
                 MutableComponent o = Component.empty();

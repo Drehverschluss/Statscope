@@ -55,7 +55,7 @@ Statscope talks to optional mods only from its own `compat` classes, which are l
 ## Installation
 
 1. Install NeoForge `21.1.267` or newer for Minecraft `1.21.1`.
-2. Put `statscope-0.1.3.jar` into the `mods` folder of your **client**. A server does not need it.
+2. Put `statscope-0.1.4.jar` into the `mods` folder of your **client**. A server does not need it.
 3. Recommended: install Tooltip Overhaul for the frame and head of the tooltip.
 4. Optional: any of the mods below; Statscope picks them up automatically.
 
