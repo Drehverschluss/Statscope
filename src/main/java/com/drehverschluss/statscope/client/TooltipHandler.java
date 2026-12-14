@@ -2,6 +2,7 @@ package com.drehverschluss.statscope.client;
 
 import com.drehverschluss.statscope.Statscope;
 import com.drehverschluss.statscope.core.cache.TooltipCache;
+import com.drehverschluss.statscope.core.cache.TooltipSource;
 import com.drehverschluss.statscope.core.compare.CompareResult;
 import com.drehverschluss.statscope.core.compare.CompareText;
 import com.drehverschluss.statscope.core.view.DebugInfo;
@@ -17,6 +18,7 @@ import com.drehverschluss.statscope.core.view.hybrid.HybridView;
 import net.minecraft.client.gui.Font;
 import com.mojang.datafixers.util.Either;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -52,7 +54,8 @@ import org.jetbrains.annotations.Nullable;
  * <li>{@link AddAttributeTooltipsEvent} (LOWEST): put an invisible marker where the attribute lines were. It tells
  *     GatherComponents that the attributes were taken over for exactly this text, and Better Combat finds its
  *     "item.modifiers" anchor for "Two-Handed".</li>
- * <li>{@link RenderTooltipEvent.GatherComponents} (LOWEST): rebuild the content (index 0 stays), cached.</li>
+ * <li>{@link RenderTooltipEvent.GatherComponents} (LOWEST): rebuild the content (index 0 stays), cached. A cached tooltip is
+ *     only used when the item and the incoming elements are still the same ({@link TooltipSource}, concept 16.4).</li>
  * </ol>
  */
 public final class TooltipHandler {
@@ -70,9 +73,15 @@ public final class TooltipHandler {
     public record Built(TooltipModel model, List<Either<FormattedText, TooltipComponent>> elements, @Nullable HybridLayout layout,
                         @Nullable CompareView compare, @Nullable ComparePartners.Result partners) {}
 
-    private static final TooltipCache<Built> CACHE = new TooltipCache<>(64, System::currentTimeMillis);
-    /** Models of equipped items for the comparison (phase 4). */
-    private static final TooltipCache<Built> PARTNERS = new TooltipCache<>(32, System::currentTimeMillis);
+    /** A cache entry: the result and what it was built from (checked on every hit). */
+    public record Cached(Built built, TooltipSource source) {}
+
+    private static final TooltipCache<Cached> CACHE = new TooltipCache<>(64, System::currentTimeMillis);
+    /**
+     * Models of equipped items for the comparison (phase 4). Only the item is checked on a hit: the lines of an equipped item
+     * exist only once it is built (that is what this cache saves), so these entries keep their 750 ms.
+     */
+    private static final TooltipCache<Cached> PARTNERS = new TooltipCache<>(32, System::currentTimeMillis);
     /** Set while an equipped item is built for a comparison: GatherComponents only builds and keeps it. */
     @Nullable
     private static ItemStack partnerBuilding;
@@ -85,8 +94,8 @@ public final class TooltipHandler {
     @Nullable
     private static Built sideBuilt;
     private static final Map<ItemStack, AttributeReader.Skips> PENDING = new IdentityHashMap<>();
-    /** Tooltips whose drawn components failed: they keep the text view until the next reload. */
-    private static final Set<TooltipCache.Key> FAILED = new HashSet<>();
+    /** Tooltips whose drawn components failed, with what they were built from: they keep the text view until the next reload. */
+    private static final Map<TooltipCache.Key, TooltipSource> FAILED = new HashMap<>();
     private static ItemStack insideAddAttributes;
     /** Set while a pinned tooltip of Tooltip Overhaul is built (phase 6.5): no comparison there. */
     private static boolean pinnedBuilding;
@@ -134,7 +143,7 @@ public final class TooltipHandler {
         lastBuilt = null;
     }
 
-    public static TooltipCache<Built> cache() {
+    public static TooltipCache<Cached> cache() {
         return CACHE;
     }
 
@@ -229,21 +238,26 @@ public final class TooltipHandler {
                 (alt ? 1 : 0) | (ctrl ? 2 : 0) | (debug ? 4 : 0) | (side ? 8 : 0) | (flash != null ? 16 : 0) | (pinnedBuilding ? 32 : 0),
                 advanced, mc.options.languageCode, RulesLoader.styleId() + "@" + mc.getWindow().getGuiScale(), list.size(), takenOver, CACHE.generation(),
                 cmpState);
-            Built built = CACHE.get(key);
+            List<ItemStack> partnerStacks = partnerStacks(partners);
+            Cached hit = CACHE.get(key, c -> c.source().matches(stack, list, partnerStacks));
+            Built built = hit == null ? null : hit.built();
             if (built != null && built.layout() != null && built.layout().failed()) {
                 // a component failed to draw: this tooltip falls back to the text view (until the next reload)
                 if (FAILED.size() > 256) FAILED.clear();
-                FAILED.add(key);
+                FAILED.put(key, hit.source());
                 built = textView(built.model(), style, alt, ctrl, built.compare(), debug, side, !pinnedBuilding);
-                CACHE.put(key, built, built.model().playerDependent() || built.compare() != null ? PLAYER_TTL_MS : -1);
+                CACHE.put(key, new Cached(built, hit.source()), built.model().playerDependent() || built.compare() != null ? PLAYER_TTL_MS : -1);
             }
             if (built == null) {
                 long t0 = System.nanoTime();
+                // what this tooltip is built from, taken before the build (the incoming text frozen as a copy)
+                TooltipSource source = TooltipSource.of(stack, list, partnerStacks);
+                TooltipSource failedBefore = FAILED.get(key);
                 TooltipFlag flag = advanced ? TooltipFlag.Default.ADVANCED : TooltipFlag.Default.NORMAL;
                 TooltipModel model = TooltipBuilder.build(stack, eq, list, skips, player, flag, alt, ctrl, style);
                 CompareView cv = partners != null ? compareView(model, partners, mode, stack) : null;
                 built = null;
-                if (style.hybrid() && !StatscopeConfig.SHOW_SECTION_LABELS.get() && !FAILED.contains(key)) {
+                if (style.hybrid() && !StatscopeConfig.SHOW_SECTION_LABELS.get() && (failedBefore == null || !failedBefore.matches(stack, list, partnerStacks))) {
                     try {
                         HybridView.Options opt = new HybridView.Options(alt, ctrl, !side ? hintLine(model, style, !pinnedBuilding) : null,
                             headerWidth(stack, list.get(0), mc.font), mc.getWindow().getGuiScale(), cv, debug ? DEBUG_INFO : null,
@@ -255,7 +269,7 @@ public final class TooltipHandler {
                     }
                 }
                 if (built == null) built = textView(model, style, alt, ctrl, cv, debug, side, !pinnedBuilding);
-                CACHE.put(key, built, model.playerDependent() || cv != null ? PLAYER_TTL_MS : -1);
+                CACHE.put(key, new Cached(built, source), model.playerDependent() || cv != null ? PLAYER_TTL_MS : -1);
                 buildNanos += System.nanoTime() - t0;
                 buildCount++;
             }
@@ -286,6 +300,14 @@ public final class TooltipHandler {
         } catch (Throwable t) {
             failOnce(t);
         }
+    }
+
+    /** The equipped items of the comparison, empty without one (part of what a cached tooltip was built from). */
+    private static List<ItemStack> partnerStacks(@Nullable ComparePartners.Result partners) {
+        if (partners == null || partners.partners().isEmpty()) return List.of();
+        List<ItemStack> out = new ArrayList<>(partners.partners().size());
+        for (ComparePartners.Partner p : partners.partners()) out.add(p.stack());
+        return out;
     }
 
     private static Built textView(TooltipModel model, StyleDef style, boolean alt, boolean ctrl, @Nullable CompareView cv, boolean debug, boolean side,
@@ -389,8 +411,8 @@ public final class TooltipHandler {
         TooltipCache.Key k = new TooltipCache.Key(ItemStack.hashItemAndComponents(p), p.getCount(), (alt ? 1 : 0) | (ctrl ? 2 : 0),
             mc.options.advancedItemTooltips, mc.options.languageCode, RulesLoader.styleId() + "@" + mc.getWindow().getGuiScale(), 0, true,
             PARTNERS.generation(), 1);
-        Built b = PARTNERS.get(k);
-        if (b != null) return b;
+        Cached c = PARTNERS.get(k, e -> e.source().sameItem(p));
+        if (c != null) return c.built();
         long t0 = System.nanoTime();
         List<Component> lines = net.minecraft.client.gui.screens.Screen.getTooltipFromItem(mc, p);
         partnerBuilding = p;
@@ -401,10 +423,10 @@ public final class TooltipHandler {
         } finally {
             partnerBuilding = null;
         }
-        b = partnerBuilt;
+        Built b = partnerBuilt;
         partnerBuilt = null;
         if (b == null) return null;
-        PARTNERS.put(k, b, PLAYER_TTL_MS);
+        PARTNERS.put(k, new Cached(b, TooltipSource.of(p, null, List.of())), PLAYER_TTL_MS);
         partnerNanos += System.nanoTime() - t0;
         partnerCount++;
         return b;

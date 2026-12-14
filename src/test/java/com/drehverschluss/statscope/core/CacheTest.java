@@ -30,15 +30,15 @@ class CacheTest {
         AtomicLong now = new AtomicLong(1000);
         TooltipCache<String> c = new TooltipCache<>(4, now::get);
         TooltipCache.Key k = key(1, 0, false, "en_us", c.generation());
-        assertNull(c.get(k));
+        assertNull(c.get(k, v -> true));
         c.put(k, "forever", -1);
         TooltipCache.Key p = key(2, 0, false, "en_us", c.generation());
         c.put(p, "player", 750);
-        assertEquals("forever", c.get(k));
-        assertEquals("player", c.get(p));
+        assertEquals("forever", c.get(k, v -> true));
+        assertEquals("player", c.get(p, v -> true));
         now.addAndGet(800);
-        assertNull(c.get(p), "player dependent entry expired");
-        assertEquals("forever", c.get(k));
+        assertNull(c.get(p, v -> true), "player dependent entry expired");
+        assertEquals("forever", c.get(k, v -> true));
         assertEquals(3, c.hits());
         assertEquals(2, c.misses());
     }
@@ -47,11 +47,11 @@ class CacheTest {
     void lruAndInvalidate() {
         TooltipCache<Integer> c = new TooltipCache<>(3, () -> 0);
         for (int i = 0; i < 3; i++) c.put(key(i, 0, false, "en_us", 0), i, -1);
-        c.get(key(0, 0, false, "en_us", 0)); // touch 0, so 1 is the eldest
+        c.get(key(0, 0, false, "en_us", 0), v -> true); // touch 0, so 1 is the eldest
         c.put(key(3, 0, false, "en_us", 0), 3, -1);
         assertEquals(3, c.size());
-        assertNull(c.get(key(1, 0, false, "en_us", 0)));
-        assertEquals(0, c.get(key(0, 0, false, "en_us", 0)));
+        assertNull(c.get(key(1, 0, false, "en_us", 0), v -> true));
+        assertEquals(0, c.get(key(0, 0, false, "en_us", 0), v -> true));
         int gen = c.generation();
         c.invalidate();
         assertEquals(0, c.size());

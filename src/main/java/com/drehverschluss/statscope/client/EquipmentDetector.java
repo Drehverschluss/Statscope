@@ -30,7 +30,8 @@ import org.jetbrains.annotations.Nullable;
  * Decides whether an item is equipment and which template it gets (concept 8). Order: own tags
  * {@code statscope:exclude} and {@code statscope:template/<template>}, Apotheosis' loot category, the tags of the rule
  * file, then the item class; {@code statscope:include} makes anything else a lean "tool". Items that give a spell
- * school get the caster template. Results are cached per item and component hash.
+ * school get the caster template. Results are cached per item and component hash; a hit also checks the components
+ * themselves (a copy of the stack is kept), because two different stacks can share the hash (concept 16.4).
  */
 public final class EquipmentDetector {
     public static final TagKey<Item> INCLUDE = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath(Statscope.MODID, "include"));
@@ -44,10 +45,13 @@ public final class EquipmentDetector {
 
     private record Key(Item item, int hash) {}
 
+    /** A result and the stack (copy) it was found for. */
+    private record Entry(ItemStack stack, Equipment equipment) {}
+
     private static final Equipment NONE = new Equipment("", "none");
-    private static final Map<Key, Equipment> CACHE = new LinkedHashMap<>(128, 0.75f, true) {
+    private static final Map<Key, Entry> CACHE = new LinkedHashMap<>(128, 0.75f, true) {
         @Override
-        protected boolean removeEldestEntry(Map.Entry<Key, Equipment> eldest) {
+        protected boolean removeEldestEntry(Map.Entry<Key, Entry> eldest) {
             return size() > 256;
         }
     };
@@ -63,11 +67,12 @@ public final class EquipmentDetector {
     public static synchronized Equipment detect(ItemStack stack) {
         if (stack.isEmpty()) return null;
         Key k = new Key(stack.getItem(), ItemStack.hashItemAndComponents(stack));
-        Equipment e = CACHE.get(k);
-        if (e == null) {
-            e = compute(stack, RulesLoader.rules());
-            CACHE.put(k, e);
+        Entry en = CACHE.get(k);
+        if (en == null || !ItemStack.isSameItemSameComponents(en.stack(), stack)) {
+            en = new Entry(stack.copyWithCount(1), compute(stack, RulesLoader.rules()));
+            CACHE.put(k, en);
         }
+        Equipment e = en.equipment();
         return e == NONE ? null : e;
     }
 

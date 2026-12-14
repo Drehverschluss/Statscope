@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5
+
+- A tooltip from the cache is only reused while the item and the lines other mods write into it are still exactly the same. Before, two different items could share a cache entry: an empty Flaskborne flask showed "Charges: 30 / 30", and numbers in other mods' lines that depend on the player (the "(5)" in "Restores 25% of max Life (5)") stayed old after max health changed.
+
 ## 0.1.4
 
 - Enchantments without an icon of their own no longer show an icon pack's level badge in front of their name: the level stays behind the name, also in the Ctrl breakdowns and in the list of lost enchantments of the comparison. Enchantment names with an icon now line up with those without (the space behind the icon is gone); tooltips without an icon pack look as before.

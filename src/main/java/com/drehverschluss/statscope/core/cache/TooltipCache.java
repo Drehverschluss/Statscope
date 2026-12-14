@@ -3,18 +3,23 @@ package com.drehverschluss.statscope.core.cache;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.LongSupplier;
+import java.util.function.Predicate;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Small LRU cache for finished tooltips (concept 4.7). Entries with player-dependent parts (spell details, set count)
  * expire after a short time; all entries are dropped on reload, config change and world change.
+ * <p>
+ * The key only finds an entry: its item hash can be the same for different stacks (concept 16.4). A lookup therefore also
+ * takes a check of what the entry was built from ({@link TooltipSource}); an entry that fails it is dropped and counts as a
+ * miss, the caller builds anew and stores the new entry under the same key.
  * Only used on the render thread.
  */
 public final class TooltipCache<V> {
     /**
      * Cache key.
      *
-     * @param itemHash   {@code ItemStack.hashItemAndComponents}
+     * @param itemHash   {@code ItemStack.hashItemAndComponents} (finds the entry; the item itself is checked on every hit)
      * @param keyState   bit set of the held Statscope keys (1 = abilities, 2 = info)
      * @param advanced   F3+H
      * @param inputSize  number of tooltip elements that came in (changes when another mod adds a line)
@@ -36,7 +41,7 @@ public final class TooltipCache<V> {
     private final LongSupplier clock;
     private final Map<Key, Entry<V>> map;
     private int generation;
-    private long hits, misses;
+    private long hits, misses, stale;
 
     /**
      * @param clock time source in milliseconds (injectable for tests)
@@ -56,12 +61,22 @@ public final class TooltipCache<V> {
         return generation;
     }
 
+    /**
+     * The entry for this key, if it has not expired and {@code same} accepts it (same item, same incoming lines); otherwise
+     * null, and an entry that failed the check is dropped.
+     */
     @Nullable
-    public V get(Key key) {
+    public V get(Key key, Predicate<? super V> same) {
         Entry<V> e = map.get(key);
         if (e == null || e.expiresAt < clock.getAsLong()) {
             if (e != null) map.remove(key);
             misses++;
+            return null;
+        }
+        if (!same.test(e.value)) {
+            map.remove(key);
+            misses++;
+            stale++;
             return null;
         }
         hits++;
@@ -91,5 +106,10 @@ public final class TooltipCache<V> {
 
     public long misses() {
         return misses;
+    }
+
+    /** Misses where an entry was found under the key but was built from something else (counted in {@link #misses()} too). */
+    public long stale() {
+        return stale;
     }
 }
